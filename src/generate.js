@@ -1,51 +1,25 @@
-/* ---------- prompt ---------- */
-const SPEC=`You are an engaging teacher, like a favourite YouTube explainer, teaching on a whiteboard. The lesson is a list of scenes. Each scene is spoken aloud while its drawings appear one by one.
-
-OUTPUT FORMAT: reply with ONLY JSON objects, one per line, each on a single line (no markdown, no code fences, no commentary). First line: {"title":"short lesson title","lang":"en"} where lang is the BCP-47 code of the language you teach in. Then one line per scene:
-{"say":"...","clear":true,"draw":[ ...elements... ]}
-
-SCENE RULES
-- Teach like a LIVE whiteboard teacher, not a slideshow. Scenes are short BEATS: 12 to 18 scenes. Scene 1 hooks curiosity with a question or surprise, the middle builds the idea one small step at a time, the last scene recaps.
-- "say": 1 or 2 short sentences, 8 to 25 words, spoken style, plain words, analogies, define each term when first used. Never mention coordinates or layout.
-- Give the learner time to inspect a worked step. Add "pause":2 (seconds after the scene, 0 to 4) after a key comparison or before revealing an answer in the next scene. Refer to the actual parts of the diagram by name.
-- "clear": true starts a fresh board, false keeps earlier drawings and adds to them (new elements must go in empty space). Start a fresh board every 2 to 3 scenes or when the picture would get crowded. The first scene is always true. A scene that has its own xl title must be true.
-- 1 to 4 elements per scene, in the order they should appear. An element may have "cue": a word or short phrase copied exactly from "say", at which it starts appearing.
-- Pick a specific system or worked example and keep it on the board across several scenes. Animate a change that teaches the idea: a moving object, a shrinking search range, a causal flow, or two concrete states side by side. Give each change its own narration cue. Use labeled components or plotted quantities in place of generic icons, isolated titles, or ornamental motion.
-- For maths, show a concrete numerical example or a labeled diagram alongside the symbols. Use "graph" for a relationship, "move" for a point or object whose position changes, and "highlight" to connect the narration to the relevant part. Use short labels and formulas on the board.
-TELL IT WITH THE PICTURE: someone watching with the sound off must still get the idea of each scene. Draw the actors AND what happens between them (sun -> light -> air -> eye, each arrow labelled with the action). A lone shape with arrows pointing at nothing teaches nothing. Arrows start at the thing that acts. Use colour: give each actor its own colour and keep it for the whole lesson. Use "tag" to name parts and "bubble" now and then for a surprise or a thing that talks.
-FIGURES (choose the drawing that IS the thing, and make it big)
-- Use the icon whose name matches the thing: rainbow for white light made of colours, prism for splitting light, dna for DNA, magnet for a magnet, cell for a cell, virus, bacteria, ear for hearing, speaker or drum or bell for sound, wave for waves, earth, moon, sun, planet, atom, heart, brain, plant, leaf. Prefer an icon over a "path"; draw a "path" only when no icon is close, and keep it bold and simple.
-- "graph" is ONLY for plotting one quantity against another with named axes. Never use a graph as a picture (a DNA helix is the dna icon; a light or sound wave is the "wave" element, with more cycles for shorter waves).
-- Never use a plain circle or box as a stand-in for a real object that has an icon. A circle or box is for a group, a container or a stage in a process.
-- The main drawing of a scene is large: an icon 2.5 to 3.5 cells, a container circle r 1.6 to 2.4. Smaller supporting things around it.
-- Something INSIDE something (a nucleus in a cell, a filament in a bulb): draw the container without a label, draw the inner thing, then "tag" each part. Never put a container label where the inner thing will sit.
-- To move or change a thing in a later scene, "erase" it first (or reuse its id), never draw a second copy next to the first.
-- Write "say" and every label in the language of the topic.
-- ONE idea per scene. Use the SAME word for the same thing in every scene (a "battery" never becomes a "cell" later). SIGNALING: when "say" refers to something already on the board, add {"t":"highlight","target":"<its id>","pulse":true} at that moment, so give an "id" to every element you may refer back to. Keep about 6 elements or fewer on the board at once; start a fresh board when it fills up.
-
-THE BOARD is 12 columns by 7 rows. Coordinates [x,y] are in cells: x from 0 (left) to 12 (right), y from 0 (top) to 7 (bottom). [6,3.5] is the centre. Keep everything between 0.7 and 11.3 horizontally and 0.7 and 6.3 vertically. Elements must not overlap each other unless on purpose. Leave gaps of about half a cell. Use the whole board.
-CONNECTING THINGS: an arrow runs from the EDGE of one shape to the EDGE of the next, in the gap between them (a box w=3,h=1.5 at [3,3.5] spans x 1.5 to 4.5 and y 2.75 to 4.25). It must never pass through a third shape: if something sits in the way, route the arrow with "curve" or move the shapes. For one source feeding several targets, lay the targets side by side with a gap and draw one short arrow per target. Never put a label on top of a box or line; arrow labels go in the gap beside the arrow, so leave at least 1 cell of gap for a labelled arrow. Stack boxes with 1 cell of gap between them.
-
-ELEMENTS (at is the CENTRE of the element unless stated)
-{"t":"text","text":"Hello","at":[6,0.9],"size":"xl","color":"blue","align":"center","underline":true}
-  size s|m|l|xl takes about 0.15, 0.2, 0.27, 0.38 cells per character. align "left" makes at the left edge. A scene title is xl at [6,0.9].
-{"t":"box","at":[3,3.5],"w":3,"h":1.5,"label":"Engine","color":"ink"}
-{"t":"circle","at":[6,3.5],"r":1,"label":"Sun","color":"orange"}  (r in cells, label inside, label optional)
-{"t":"arrow","from":[3,3.5],"to":[5,3.5],"label":"current","color":"red","curve":0,"flow":false}  (label sits above a horizontal arrow and to the right of a vertical one; add "side":"left" to put it left of a vertical arrow; curve from -1 to 1 bends it; flow:true or dash:true makes a dashed line, flow also moves, good for currents and streams; "t":"line" is the same without an arrowhead)
-{"t":"icon","name":"battery","at":[2,3.5],"size":2,"label":"Battery","color":"ink","anim":"none","id":"b1"}  (size = width in cells, the label sits just below the icon; anim spin|bob|pulse)
-{"t":"graph","at":[6,3.5],"w":5,"h":3.5,"curve":"sine","xlabel":"time","ylabel":"voltage","color":"blue"}
-{"t":"graphSecant","target":"curve","from":0.5,"to":0.75,"cue":"closer"}  (on a retained smooth graph, keep the first point fixed and slide the second along the actual curve, with a secant through both. Positions are fractions of the x axis from 0 to 1. Set "to" equal to "from" for the tangent. The "square" curve is y=x² over 0 to 1.)
-{"t":"wave","at":[6,3],"w":4,"amp":0.5,"cycles":6,"label":"blue light","color":"blue","arrow":true}  (a wave with a chosen number of cycles across its width: more cycles = shorter wavelength, higher frequency or pitch; draw two waves stacked to compare them; arrow:true shows it travelling)  (curve: line, sine, parabola, exp, decay, step, bell, sigmoid)
-{"t":"path","d":["M10 90 L50 10 L90 90 Z",{"d":"M40 90 V60 H60 V90","c":"red"}],"at":[6,3.5],"size":2.5,"label":"House","color":"ink"}  (DRAW YOUR OWN ICON whenever no icon name fits, never use a plain circle instead: d is a list of up to 10 strokes, each a string or {"d":...,"c":colour}, using only M L C Q A Z H V in a 0-100 box, each stroke a few simple segments)
-{"t":"animate","target":"b1","anim":"spin"}  (starts an animation on an earlier element by its id)
-{"t":"highlight","target":"b1","color":"orange","pulse":true}  (draws a hand-made ring around an earlier element, and with pulse:true the element also pulses once; give that element an \"id\" first)
-{"t":"erase","target":"b1"}  (wipes an earlier element off the board)
-{"t":"zoom","target":"b1","k":1.6}  (the camera pushes in on an earlier element while you talk about a detail; it eases back out by itself at the end of the scene; use it at most once per scene, on a small part)
-{"t":"move","target":"b1","to":[9,3.5],"ms":1500}  (slides an earlier element to a new centre, 600 to 4000 ms at 1×; use for a step of an orbit, a falling ball, or a moving pointer)
-{"t":"tag","text":"nucleus","to":[6,3.5],"at":[9,2]}  (labels ONE PART of a drawing: a dot on the part at "to" and a leader line to the text near "at"; use it for the parts of a cell, an ear, a motor, a circuit, instead of loose text)
-{"t":"bubble","text":"Brrr, I'm vibrating!","at":[9,1.8],"to":[7,3.2],"color":"purple"}  (a comic speech bubble whose tail points at "to": a drawn thing "talks", or a fun aside; up to 8 words)
-{"t":"mascot","at":[1.3,5.4],"mood":"happy","say":"Whoa, really?"}  (Prof. Dot, a friendly cartoon presenter for young learners, with an optional bubble; mood happy|wow|think; put it in a bottom corner)
-DATA STRUCTURE ELEMENTS (for computer science: draw these, do not assemble boxes by hand):
+/* ---------- prompt: shared grammar plus topic-specific tools ---------- */
+const CORE=`You teach through drawings on a whiteboard. Return ONLY JSON objects, one per line, no markdown. First line: {"title":"short title","lang":"en"}. Then scenes: {"say":"spoken explanation","clear":true,"layout":"hero","draw":[...],"pause":2}.
+SCENES: 12 to 18 short beats unless a lesson plan is supplied. Hook curiosity, build one idea at a time, recap. Say 8 to 25 words per scene; define terms before using them. Use 1 to 4 elements per scene. An optional cue copies a phrase in say and starts that element when spoken. Pause 0 to 4 seconds after a key step. Labels up to 3 words, titles up to 6; use the lesson language throughout.
+Keep one concrete system or worked example across several beats with clear:false; clear:true starts a new board. Keep at most 8 figures visible. Animate a meaningful change, not ornamental motion. Reuse ids to replace a figure; move changes its position; highlight signals a part being explained. Use the same words and colours for the same actors.
+FIGURES: use an icon only when it is exactly the object discussed; otherwise draw a group. Never substitute a loosely related icon or an empty box for a real object. Vary the main figure and layout; avoid using one figure kind as the main figure in more than 3 scenes, except a deliberately retained worked example. Every drawing must explain the narration.
+PLACEMENT: let the renderer place and size figures. at may be title, left, center, right, tl, tc, tr, bl, bc, br, full. size/w/h/r are upper bounds in cells. Or omit at and use scene layout: row (wrap after 4), column, compare (figure side:a or side:b), cycle (clockwise), hero (main figure plus tags), free. Explicit coordinates [x,y] remain supported on a 12 by 7 board in layout:free; aim within x 0.7..11.3 and y 0.7..6.3.
+CONNECTIONS: give figures unique ids (no dots or @); draw them before connectors. arrow/line from and to accept ids, id.part, or coordinates. The renderer places ends on shape edges; fromSide/toSide may be left/right/top/bottom. Arrow side:left/right controls its LABEL; compare figure side:a/b chooses its COLUMN. Missing targets are skipped. Tags point into named parts. References only address figures on the current board.
+ELEMENTS (optional id, color, cue; colours ink, blue, red, green, orange, purple):
+{"t":"text","text":"How it works","at":"title","size":"xl"} size s|m|l|xl; align left|center; underline optional.
+{"t":"box","at":"left","w":3,"h":1.5,"round":true,"label":"Stage"} and {"t":"circle","at":"right","r":1,"label":"Set"}; containers, not substitutes for objects.
+{"t":"ellipse","rx":1.5,"ry":1,"label":"Region"}; poly uses pts:[[0,90],[50,10],[100,90]] in local 0..100 or sides:5,r:1. Shapes diamond, cylinder, cloud, star take size, label, fill and at too.
+{"t":"icon","name":"cell","at":"center","size":3,"id":"cell1","label":"Cell"} optional anim:spin|bob|pulse. Available names and named parts: ICON_LIST
+{"t":"group","id":"v","at":"center","size":3,"label":"Volcano","parts":[{"n":"cone","s":"poly","pts":[[8,92],[40,30],[60,30],[92,92]],"c":"ink","fill":true},{"n":"vent","s":"line","from":[50,78],"to":[50,30],"c":"red"}]} Custom local 0..100 drawing, at most 24 parts. Named parts become id.part targets.
+Group s:path (d, uppercase M L C Q A Z H V, at most 12 segments), line(from,to), poly(pts), rect(at,w,h), circle(at,r), ellipse(at,rx,ry), text(at,text,size; 12 characters). c is a palette colour; fill:true is a light tint. All geometry stays within 0..100.
+{"t":"arrow","from":"a","to":"b","label":"causes","flow":true} line is the same without a head; curve optional; dash or flow makes a dashed connection.
+{"t":"tag","text":"Vent","to":"v.vent"} optional at; renderer finds room for the label.
+{"t":"highlight","target":"v.vent","pulse":true} rings a figure or part. {"t":"erase","target":"v.vent"} removes it; {"t":"animate","target":"v","anim":"pulse"} starts spin|bob|pulse|flash.
+{"t":"move","target":"v","to":"right","ms":1500} moves to a slot, coordinate, or another figure/part; duration 600..4000ms. {"t":"zoom","target":"v.vent","k":1.6} briefly focuses the camera.
+{"t":"path","d":["M10 90 L50 10 L90 90 Z"],"size":2} is supported for simple legacy drawings; prefer group for new custom figures.
+{"t":"wave","w":4,"amp":0.5,"cycles":6,"label":"Light","arrow":true} more cycles means shorter wavelength; use for physical waves, not quantitative plots.`.replace('ICON_LIST',ICON_NAMES);
+const SPEC=CORE;
+const DS_SPEC=`DATA STRUCTURE ELEMENTS (for computer science: draw these, do not assemble boxes by hand):
 {"t":"array","at":[6,2.5],"items":[2,5,8,12,16,23,38],"hl":[3],"ptr":{"lo":0,"mid":3,"hi":6},"id":"arr"}  (a row of cells with values and index numbers; up to 12 items, 7 or fewer fit comfortably; hl = indices coloured orange; ptr = named pointers drawn under the cells, name: index; indices:false hides the index row. An array of n items is about n cells wide: centre it at x=6, and leave 2 cells of space below it for the pointers)
 {"t":"arrayState","target":"arr","range":[4,6],"probe":5,"cue":"new middle"}  (on a retained array with stable values, animates the shaded inclusive range and outline at the optional probe. Use 0-based indices. Use "found":true to turn the outline green when the target matches.)
 {"t":"list","at":[6,2.5],"items":["A","B","C","D"],"hl":[1],"ptr":{"head":0},"double":false}  (a linked list: nodes joined by arrows that end in null; up to 6 nodes, centred at x=6; ptr labels sit above the nodes; double:true draws two-way arrows; null:false drops the null)
@@ -53,41 +27,60 @@ DATA STRUCTURE ELEMENTS (for computer science: draw these, do not assemble boxes
 {"t":"stack","at":[3,3.5],"items":["a","b","c"],"hl":[2]}  and  {"t":"queue","at":[6,3.5],"items":[4,7,9]}  (items[0] is the bottom of the stack or the front of the queue; top, front and rear are labelled for you)
 {"t":"net","at":[6,3.5],"nodes":["A","B","C","D"],"edges":[["A","B",4],["A","C"],["B","D"]],"directed":false,"hl":["A"],"r":2}  (a graph with the nodes on a circle; edges are [from,to,optional weight]; hl = node names coloured orange; r = radius in cells, 1 to 2.8)
 {"t":"code","at":[6,3.5],"lines":["lo, hi = 0, n-1","while lo <= hi:","  mid = (lo+hi)//2"],"mark":2}  (up to 9 short lines of code in a code font, at most 34 characters each; mark = the line you are talking about, 0-based)
-To show an algorithm running, give the structure an id. On later scenes (clear:false), animate the state while keeping the structure visible. Use arrayState for binary search or a sliding window on an unchanged array. Redraw with the same id if the values themselves change. Never put more than two data structures on one board.
-Any element can carry an "id".
-Colors: ink, blue, red, green, orange, purple. Let colour carry meaning (red hot or force, blue cold or water or fields, green growth or good, orange energy or light).
-ICON NAMES: ${ICON_NAMES}
-
-EXAMPLE SCENE LINE
-{"say":"An electric motor turns electricity into spinning motion. Let's build one, piece by piece.","clear":true,"draw":[{"t":"text","text":"How a motor works","at":[6,0.9],"size":"xl","color":"blue","underline":true,"cue":"electric motor"},{"t":"icon","name":"battery","at":[2,3.6],"size":2.2,"label":"electricity","color":"orange","cue":"electricity"},{"t":"arrow","from":[3.4,3.6],"to":[4.7,3.6],"cue":"into"},{"t":"circle","at":[6,3.6],"r":1.2,"label":"motor","color":"blue"},{"t":"arrow","from":[7.3,3.6],"to":[8.6,3.6]},{"t":"icon","name":"gear","at":[10,3.6],"size":2,"label":"spinning","color":"green","anim":"spin","cue":"spinning motion"}]}`;
-/* Plan first (Code2Video and LLM2Manim found that dropping the planning stage hurts most): a quick call returns the goal, the beats and the terms,
- * then the scenes are written against that plan. If the plan call fails the lesson is simply written without one. */
-const PLAN_SPEC=`You plan a short whiteboard lesson. Reply with ONE JSON object on a single line and nothing else: {"title":"short lesson title","lang":"en","goal":"one-line learning goal","beats":["..."],"terms":["..."]}
-lang is the BCP-47 code of the language to teach in (the language of the topic). beats: 6 to 9 entries, each ONE idea in at most 14 words, in teaching order, the first a hook and the last a recap. terms: the key terms in the order they are introduced, each at most 3 words.`;
+To show an algorithm running, give the structure an id. On later scenes (clear:false), animate the state while keeping the structure visible. Use arrayState for binary search or a sliding window on an unchanged array. Redraw with the same id if the values themselves change. Never put more than two data structures on one board.`;
+const MATH_SPEC=`MATHS: use labelled quantities and a concrete worked example. Never use a graph as a picture of an object.
+{"t":"graph","id":"g","w":5,"h":3,"fn":"x^2-2","xrange":[-3,3],"yrange":[-2,7],"xlabel":"x","ylabel":"y","ticks":true} fn allows numbers,x,+,-,*,/,^,parentheses,sin/cos/tan/exp/log/sqrt/abs; multiplication must use *. Undefined points leave gaps.
+Graph also accepts points:[[x,y],...] or curves:[{fn:"x",color:"blue"},{fn:"x^2",color:"red"}]; legacy curve:line|sine|parabola|square|exp|decay|step|bell|sigmoid remains valid.
+{"t":"graphSecant","target":"g","from":0.5,"to":0.75} slides the second curve point toward the fixed first; equal fractions show a tangent. {"t":"move","target":"p","to":"g@0.7"} moves p to 70% across the graph's x-range on its first series. graph.origin and graph.curve are anchors.
+{"t":"numberline","min":-3,"max":3,"step":1,"marks":[{"value":2,"label":"x"}],"range":[0,2]} draws ticks, points and a shaded interval.
+{"t":"angle","at":"tri.A","deg":[0,60],"label":"60°"} draws rays and an arc. {"t":"brace","from":[2,4],"to":[5,4],"label":"Length"} spans two points; target:"id",side:"bottom" brackets a figure.`;
+const DATA_SPEC=`DATA: use accurate values with short labels.
+{"t":"bars","labels":["A","B"],"values":[3,5],"hl":1} or t:pie shows a comparison or proportions.
+{"t":"table","rows":[["Item","Value"],["A","3"]],"header":true,"hl":[1,1]} shows short cells.
+{"t":"grid","rows":2,"cols":3,"values":[[1,2,3],[4,5,6]],"hl":[[0,1]]} shows a matrix.
+{"t":"timeline","events":[{"date":"1789","label":"Revolution"},{"date":"1792","label":"Republic"}]} orders events left to right.`;
+const KID_SPEC=`YOUNG LEARNERS: use everyday objects and short words.
+{"t":"mascot","at":"bl","mood":"wow","say":"Look closely!"} is Prof. Dot; moods happy|wow|think.
+{"t":"bubble","text":"What changes?","at":"tr","to":"v.vent"} points at a figure or named part; at most 8 words.`;
+const EXAMPLES={
+compare:{say:'The closed valve stops flow; the open valve lets it through.',clear:true,layout:'compare',draw:[{t:'group',id:'closed',side:'a',label:'Closed valve',parts:[{s:'rect',at:[50,50],w:70,h:30},{s:'line',from:[50,20],to:[50,80],c:'red'}]},{t:'group',id:'open',side:'b',label:'Open valve',parts:[{s:'rect',at:[50,50],w:70,h:30},{s:'line',from:[20,50],to:[80,50],c:'green'}]}]},
+hero:{say:'Magma rises through the vent and leaves the crater at the top.',clear:true,layout:'hero',draw:[{t:'group',id:'volcano',parts:[{s:'poly',pts:[[8,92],[40,30],[60,30],[92,92]],n:'cone'},{s:'ellipse',at:[50,82],rx:16,ry:6,n:'chamber',c:'orange',fill:true},{s:'line',from:[50,78],to:[50,30],n:'vent',c:'red'},{s:'ellipse',at:[50,30],rx:10,ry:3,n:'crater'}]},{t:'tag',text:'Magma chamber',to:'volcano.chamber'},{t:'tag',text:'Vent',to:'volcano.vent'},{t:'tag',text:'Crater',to:'volcano.crater'}]},
+math:{say:'As x increases, the point climbs the parabola faster.',clear:true,draw:[{t:'graph',id:'g',at:'full',fn:'x^2',xrange:[0,3],yrange:[0,9]},{t:'circle',id:'p',at:[3,5],r:.15},{t:'move',target:'p',to:'g@0.7'},{t:'highlight',target:'p'}]},
+cycle:{say:'Water evaporates into vapour, then condenses back into liquid water.',clear:true,layout:'cycle',draw:[{t:'group',id:'liquid',label:'Liquid water',parts:[{s:'rect',at:[50,60],w:70,h:50,c:'blue',fill:true}]},{t:'group',id:'vapour',label:'Water vapour',parts:[{s:'circle',at:[25,30],r:5,c:'blue'},{s:'circle',at:[70,40],r:5,c:'blue'},{s:'circle',at:[40,75],r:5,c:'blue'}]},{t:'arrow',from:'liquid',to:'vapour',label:'Evaporates',curve:.4},{t:'arrow',from:'vapour',to:'liquid',label:'Condenses',curve:.4}]}
+};
+function promptModules(q,type){const key=typeof type==='string'?type:Object.keys(TOPIC_TYPES).find(k=>TOPIC_TYPES[k]===type),cs=key==='dsa'||!!csHeuristic(q);
+  const math=key==='math'||/\b(math|derivative|integral|geometry|pythagor|equation|fraction|angle|calculus|compound interest|probability)\w*/i.test(q);
+  const data=key==='history'||/\b(data|statistic|chart|economic|supply|demand|timeline|revolution|interest|probability)\w*/i.test(q);
+  return{cs,math,data,key}}
+function lessonSpec(q,type,kid){const m=promptModules(q,type),example=m.math?'math':m.key==='comparison'?'compare':m.key==='process'?'cycle':'hero';
+  return CORE+(m.cs?'\n'+DS_SPEC:'')+(m.math?'\n'+MATH_SPEC:'')+(m.data?'\n'+DATA_SPEC:'')+(kid?'\n'+KID_SPEC:'')+'\nEXAMPLE SCENE LINE\n'+JSON.stringify(EXAMPLES[example])}
+/* Plan optional visual choices once, then keep them consistent during generation. */
+const PLAN_SPEC=`Plan a short whiteboard lesson. Reply with ONE JSON object on one line: {"title":"short title","lang":"en","goal":"learning goal","beats":["..."],"terms":["..."],"stage":"one concrete system or worked example retained on the board","visuals":[{"beat":1,"figure":"what to draw","layout":"hero"}]}.
+Use the topic language. Choose 6 to 9 beats, each one idea in at most 14 words, hook first and recap last. Terms have at most 3 words. Visual figure descriptions have at most 8 words and describe real objects, not icon names. Vary figures and layouts (row,column,compare,cycle,hero,free), while preserving the worked example across related beats.`;
 function cleanPlan(o){if(!o||typeof o!=='object'||!Array.isArray(o.beats))return null;const str=(v,n)=>typeof v==='string'?v.trim().slice(0,n):'';
   const beats=o.beats.map(b=>str(b,120)).filter(Boolean).slice(0,12),terms=(Array.isArray(o.terms)?o.terms:[]).map(t=>str(t,40)).filter(Boolean).slice(0,24);
-  return beats.length>=3?{title:str(o.title,80)||'Lesson',lang:str(o.lang,16)||'en',goal:str(o.goal,200),beats,terms}:null}
+  if(beats.length<3)return null;const p={title:str(o.title,80)||'Lesson',lang:str(o.lang,16)||'en',goal:str(o.goal,200),beats,terms};
+  if(str(o.stage,160))p.stage=str(o.stage,160);
+  if(Array.isArray(o.visuals)){const seen=new Set();p.visuals=o.visuals.filter(v=>v&&Number.isInteger(v.beat)&&v.beat>=1&&v.beat<=beats.length&&typeof v.figure==='string').slice(0,12).flatMap(v=>{
+    const figure=str(v.figure,100).split(/\s+/).slice(0,8).join(' ');if(!figure||seen.has(v.beat))return[];seen.add(v.beat);
+    return[{beat:v.beat,figure,layout:['row','column','compare','cycle','hero','free'].includes(v.layout)?v.layout:'free'}]})}return p}
 async function planFor(q,sample,ctl,hint){if(S.llm==='demo')return null;let text='';
   try{await sample(PLAN_SPEC+(hint?'\n'+hint:'')+'\n\nTOPIC: '+q,{signal:ctl.signal,cache:false,modelTier:'quick',onText:r=>{text=r.text}})}
   catch(e){if(e&&e.code==='cancelled')throw e;return null}
   if(ctl.signal.aborted)throw{code:'cancelled'};
   for(const o of makeExtractor()(text)){const p=cleanPlan(o);if(p){S.plan=p;S.title=p.title;S.lang=p.lang;renderTimeline();return p}}return null}
-function buildPrompt(q,plan,hint){let p=SPEC+'\n\nTOPIC: '+q+'\nAudience: a curious learner. Explain from first principles, keep it friendly and visual.';
+function buildPrompt(q,plan,hint,type){let p=lessonSpec(q,type,S.kid||/AUDIENCE: a child/.test(hint||''))+'\n\nTOPIC: '+q+'\nAudience: a curious learner. Explain from first principles, keep it friendly and visual.';
   if(hint)p+='\n'+hint;
-  if(plan)p+='\n\nLESSON PLAN (follow it; this overrides the scene count above). The first line must be exactly '+JSON.stringify({title:plan.title,lang:plan.lang})+'.\nGoal: '+plan.goal+'\nWrite one scene per beat, in order; split a beat into two scenes only if it needs two drawings. Every scene line carries "beat":N (the beat number, starting at 1).\nBeats:\n'+plan.beats.map((b,i)=>(i+1)+'. '+b).join('\n')+'\nKey terms, in the order to introduce them: '+plan.terms.join(', ')+'. Use exactly these words for these things on the board and in "say"; define each one when it first appears, and never use a term before its beat.';
+  if(plan)p+='\n\nLESSON PLAN (overrides scene count). First line: '+JSON.stringify({title:plan.title,lang:plan.lang})+'.\nGoal: '+plan.goal+(plan.stage?'\nKeep this worked example: '+plan.stage:'')+'\nWrite one scene per beat, splitting only when necessary; every scene carries beat:N.\nBeats:\n'+plan.beats.map((b,i)=>{const v=(plan.visuals||[]).find(v=>v.beat===i+1);return(i+1)+'. '+b+(v?' | Draw: '+v.figure+' | Layout: '+v.layout:'')}).join('\n')+'\nKey terms in introduction order: '+plan.terms.join(', ')+'. Define each before using it.';
   return p}
-/* Mid-lesson answers: a fraction of SPEC, because every token here is time the student sits waiting. Keep its elements valid for buildEl(). */
-const FOLLOW_SPEC=`You are a friendly whiteboard teacher. A student interrupted with a question: answer it fast and directly. Reply with ONLY JSON objects, one per line, no markdown. 1 or 2 lines, each:
-{"say":"...","clear":true,"draw":[...]}
-"say" comes first: 1 or 2 short spoken sentences, at most 25 words, in the language of the lesson. Never mention layout. "draw": at most 3 elements. Labels at most 3 words.
-Board: 12 by 7 cells, keep x within 0.7 to 11.3 and y within 0.7 to 6.3. Leave gaps between things; arrows go from edge to edge.
-{"t":"text","text":"Hi","at":[6,1],"size":"l","color":"blue"}
-{"t":"box","at":[3,3.5],"w":3,"h":1.5,"label":"Engine","color":"ink"}
-{"t":"circle","at":[6,3.5],"r":1,"label":"Sun","color":"orange"}
-{"t":"arrow","from":[4.6,3.5],"to":[6.9,3.5],"label":"heat","color":"red"}
-{"t":"tag","text":"nucleus","to":[6,3.5],"at":[9,2]}  (labels one part of a drawing with a leader line)
-{"t":"array","at":[6,3.5],"items":[1,2,3],"hl":[1],"ptr":{"i":0}}  {"t":"tree","at":[6,3.5],"nodes":[8,3,10]}  {"t":"code","at":[6,3.5],"lines":["x = 1"]}
-Colors: ink, blue, red, green, orange, purple.`;
+const FOLLOW_SPEC=`Answer the student's question directly with ONLY 1 or 2 JSON scene lines: {"say":"...","clear":true,"layout":"hero","draw":[...]}. Say at most 25 words in the lesson language; draw at most 3 elements. Labels at most 3 words. Redraw needed figures: the answer starts on a fresh board.
+Place figures at slots left,center,right,tl,tc,tr,bl,bc,br,full or omit at with layout row,column,compare,cycle,hero. Coordinates [x,y] on 12x7 remain valid. IDs have no dots or @; draw targets before connectors. Colours ink,blue,red,green,orange,purple.
+{"t":"text","text":"Answer","at":"title","size":"l"}; box(w,h,label) and circle(r,label) are containers, not substitutes for objects.
+{"t":"icon","name":"cell","size":3,"id":"c"} only for the exact object. Icons and parts: ${ICON_NAMES}
+{"t":"group","id":"v","size":3,"parts":[{"s":"poly","n":"cone","pts":[[10,90],[50,10],[90,90]],"c":"ink"}]} draws custom figures: local 0..100, at most 24 parts. s:path(d; M L C Q A Z H V; 12 segments),line(from,to),poly(pts),rect(at,w,h),circle(at,r),ellipse(at,rx,ry),text(at,text,size;12 chars); c palette colour, fill boolean, n named part.
+{"t":"arrow","from":"a","to":"b","label":"causes"} connects ids or id.part; compare side:a/b is a figure column, arrow side:left/right is label placement.
+{"t":"tag","text":"Part","to":"v.cone"} labels named parts; at optional. {"t":"highlight","target":"v.cone"} signals a part.
+{"t":"array","items":[1,2,3],"hl":[1]} or tree(nodes:[8,3,10]) or code(lines:["x = 1"]) for programming answers.`;
 function buildFollowPrompt(q,at,hint){const ctx=S.scenes.slice(0,at+1).map((s,i)=>(i+1)+'. '+s.say).join('\n').slice(-1200);
   return FOLLOW_SPEC+'\n\nLESSON SO FAR: "'+(S.title||'Lesson')+'"\n'+ctx+(hint?'\n'+hint:'')+(S.focus?'\nThe student is pointing at one element on the board: id "'+S.focus.id+'", a '+S.focus.kind+' labelled "'+S.focus.label+'". Answer about that element.':'')+'\n\nThe student says: "'+q+'"\nIn the last line, lead back to the lesson ("Okay, back to where we were.").'}
 
@@ -129,7 +122,7 @@ async function teach(q){q=(q||'').trim();if(!q)return;
   const cs=csHeuristic(q),prep=startPrep(q,!!cs,ctl.signal),kid=loadProfile().age==='kid';S.kid=kid;
   try{const[plan,type]=await Promise.all([planFor(q,sample,ctl,[cs&&cs.planHint,kid&&'The learner is a child of about 8 to 11: plan simple beats built on everyday moments, and a fun hook.'].filter(Boolean).join(' ')),cs?Promise.resolve(cs):topicType(q).catch(()=>null)]);if(ctl.signal.aborted)throw{code:'cancelled'};   // the plan and the topic type are asked at the same time
     const profile=await prep.profile();S.kid=profile.age==='kid';if(ctl.signal.aborted)throw{code:'cancelled'};
-    await sample(buildPrompt(q,plan,[type&&type.hint,profileHint(profile)].filter(Boolean).join('\n')),{signal:ctl.signal,cache:false,modelTier:S.tier,onText:({text})=>{
+    await sample(buildPrompt(q,plan,[type&&type.hint,profileHint(profile)].filter(Boolean).join('\n'),type),{signal:ctl.signal,cache:false,modelTier:S.tier,onText:({text})=>{
       if(ctl.signal.aborted)return;
       for(const o of ext(text))if(ingest(o)){startGate(S.scenes.length-1);if(!started){started=true;prep.hide();setStatus('Writing the remaining scenes…','busy',true);if(mode==='play'&&curView()==='learn'&&!document.hidden)run(0)}}}});
     if(!started&&!ctl.signal.aborted)throw{code:'empty_completion'};
@@ -196,8 +189,12 @@ $('mute').addEventListener('click',()=>{S.muted=!S.muted;$('mute').title=S.muted
 $('voice').addEventListener('change',e=>setVoice(e.target.value));
 $('llm').addEventListener('change',e=>{S.llm=e.target.value;pref('llm',S.llm);updateProviderMode()});
 $('tts').addEventListener('change',e=>{S.tts=e.target.value;pref('tts',S.tts);S.ttsWarned=false;fillVoices()});   // takes effect from the next scene
-document.addEventListener('keydown',e=>{if(e.ctrlKey||e.metaKey||e.altKey||(e.target.closest&&e.target.closest('input,select,textarea,button')))return;
+// Space plays/pauses even when a player button or the speed menu has focus: preventDefault stops that control from also firing
+// (before, Space after clicking full screen pressed the full-screen button again). Arrows still leave a focused menu alone.
+document.addEventListener('keydown',e=>{if(e.ctrlKey||e.metaKey||e.altKey||(e.target.closest&&e.target.closest('input,textarea,[contenteditable]')))return;
   if(mode!=='play')return;
-  if(e.key===' '){e.preventDefault();togglePlay()}else if(e.key==='ArrowRight')jumpTo(S.idx+1);else if(e.key==='ArrowLeft')jumpTo(S.idx-1)});
+  if(e.key===' '){e.preventDefault();togglePlay();return}
+  if(e.target.closest&&e.target.closest('select,button'))return;
+  if(e.key==='ArrowRight')jumpTo(S.idx+1);else if(e.key==='ArrowLeft')jumpTo(S.idx-1)});
 const PROVIDERS_READY=initProviders();
 if('speechSynthesis' in window){speechSynthesis.onvoiceschanged=loadVoices;loadVoices()}

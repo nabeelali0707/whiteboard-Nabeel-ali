@@ -1,14 +1,18 @@
 /* ---------- scenes ---------- */
 const isTitle=e=>e.t==='text'&&e.size==='xl'&&Array.isArray(e.at)&&e.at[1]<1.5;
-function normScene(o,first){const draw=Array.isArray(o.draw)?o.draw.filter(e=>e&&typeof e==='object').slice(0,14):[];
+function normScene(o,first){const layout=typeof o.layout==='string'&&Layout.LAYOUTS.has(o.layout)?o.layout:'free',raw=Array.isArray(o.draw)?o.draw.filter(e=>e&&typeof e==='object').slice(0,14):[],draw=Layout.arrange(raw,layout);
   // a new headline at the top means a new slide: never print it over the old one
-  return{say:String(o.say||'').slice(0,420),clear:first||draw.some(isTitle)||!!o.clear,draw,pause:clamp(+o.pause||0,0,4),beat:clamp(Math.round(+o.beat)||0,0,99),inserted:false}}
+  return{say:String(o.say||'').slice(0,420),clear:first||draw.some(isTitle)||!!o.clear,draw,pause:clamp(+o.pause||0,0,4),beat:clamp(Math.round(+o.beat)||0,0,99),inserted:false,...(layout!=='free'?{layout}:{}),...(o.placed||raw.some(e=>typeof e.at==='string'&&Layout.SLOTS[e.at])?{placed:true}:{})}}
 function prevTrack(i){let j=i-1;while(j>=0&&S.scenes[j].inserted!==S.scenes[i].inserted)j--;return j}
 function chainBefore(i){const ins=S.scenes[i].inserted,out=[];if(S.scenes[i].clear)return out;
   for(let j=i-1;j>=0;j--){if(S.scenes[j].inserted!==ins)continue;out.unshift(j);if(S.scenes[j].clear)break}
   return out}
-async function rebuildBefore(i,tok=S.token){await fontsReady();if(tok!==S.token)return;clearNow();for(const j of chainBefore(i)){if(tok!==S.token)return;S.drawScene=j;for(const el of S.scenes[j].draw)await drawEl(el,tok,true)}}
-async function renderThrough(i){await fontsReady();clearNow();for(const j of chainBefore(i).concat([i])){S.drawScene=j;for(const el of S.scenes[j].draw)await drawEl(el,S.token,true)}S.idx=i;setCaption(S.scenes[i].say,true);renderTimeline()}
+/* Decide from the known prefix only; stored rewrites replay the same while streaming or offline. */
+function crowdScene(i){const sc=S.scenes[i];if(!sc||sc.clear||sc.crowdingChecked)return false;sc.crowdingChecked=true;
+  const prefix=chainBefore(i).flatMap(j=>S.scenes[j].draw),draw=Layout.crowding(prefix,sc.draw);if(!draw)return false;
+  sc.clear=true;sc.draw=draw;console.info('[layout] scene '+(i+1)+' crowding: fresh board retaining referenced elements');return true}
+async function rebuildBefore(i,tok=S.token){crowdScene(i);await fontsReady();if(tok!==S.token)return;clearNow();for(const j of chainBefore(i)){if(tok!==S.token)return;S.drawScene=j;for(const el of S.scenes[j].draw)await drawEl(el,tok,true)}}
+async function renderThrough(i){crowdScene(i);await fontsReady();clearNow();for(const j of chainBefore(i).concat([i])){S.drawScene=j;for(const el of S.scenes[j].draw)await drawEl(el,S.token,true)}S.idx=i;setCaption(S.scenes[i].say,true);renderTimeline()}
 
 /* ---------- UI helpers ---------- */
 function setStatus(text,kind,stopBtn){const s=$('status');s.className='status'+(kind==='error'?' error':'');s.replaceChildren();
@@ -30,11 +34,18 @@ function highlight(pos){const ws=$('caption').querySelectorAll('.w');let n=0;ws.
 /* what the plan says this scene is for, shown as the progress bar tooltip */
 function sceneTip(i){const sc=S.scenes[i],pl=S.plan,n=pl&&pl.beats?pl.beats.length:0;if(sc&&sc.inserted)return'Your question';let t='Scene '+(i+1);
   if(n){const b=sc&&sc.beat>0?sc.beat-1:Math.min(i,n-1);if(pl.beats[b])t+=': '+pl.beats[b]}return t}
+/* Every scene has a duration, like a clip on a HyperFrames timeline: estimated from the narration (15 characters a second, plus the 1 s
+ * hold and the pause) until it has played once, then measured. Seconds at 1x; shown at the current speed. */
+const sceneSecs=sc=>sc.dur||sc.say.length/15+1+sc.pause;
+const clock=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0');
+function metaText(){if(!S.scenes.length)return'';const i=Math.max(0,S.idx),more=S.streaming?'+':'';
+  const before=S.scenes.slice(0,i).reduce((t,sc)=>t+sceneSecs(sc),0),cur=S.sp&&S.idx>=0?Math.min(S.sp.elapsed*S.speed,sceneSecs(S.scenes[i])):0,total=S.scenes.reduce((t,sc)=>t+sceneSecs(sc),0);
+  return'Scene '+(i+1)+' of '+S.scenes.length+more+' · '+clock((before+cur)/S.speed)+' / '+clock(total/S.speed)+more}
 function renderTimeline(){const tl=$('timeline');tl.replaceChildren();
-  S.scenes.forEach((sc,i)=>{const b=document.createElement('button');b.type='button';b.className='seg'+(i===S.idx?' cur':i<S.idx?' past':'')+(sc.inserted?' ins':'');
+  S.scenes.forEach((sc,i)=>{const b=document.createElement('button');b.type='button';b.className='seg'+(i===S.idx?' cur':i<S.idx?' past':'')+(sc.inserted?' ins':'');b.style.flexGrow=sceneSecs(sc).toFixed(1);   // segment width = scene length
     b.title=sceneTip(i);b.setAttribute('aria-label','Go to scene '+(i+1)+(S.plan?': '+sceneTip(i).replace(/^[^:]*: /,''):''));if(i===S.idx)b.setAttribute('aria-current','step');b.onclick=()=>jumpTo(i);tl.appendChild(b)});
-  if(S.streaming||S.ins){const p=document.createElement('span');p.className='seg pending';tl.appendChild(p)}
-  $('meta').textContent=S.scenes.length?'Scene '+Math.max(1,S.idx+1)+' of '+S.scenes.length+(S.streaming?'+':''):'';
+  if(S.streaming||S.ins){const p=document.createElement('span');p.className='seg pending';p.style.flexGrow='3';tl.appendChild(p)}
+  $('meta').textContent=S.metaShown=metaText();
   $('follow').hidden=!S.scenes.length;updateButtons()}
 function updateButtons(){const has=S.scenes.length>0;$('prev').disabled=!has||S.idx<=0;$('next').disabled=!has||S.idx>=S.scenes.length-1;$('replay').disabled=!has;$('play').disabled=!has;
   const busy=S.fBusy;$('fq').disabled=busy;$('fgo').disabled=busy;document.querySelectorAll('[data-f]').forEach(b=>b.disabled=busy);
@@ -91,12 +102,12 @@ function startClock(sp,tok){let last=null;
   function step(t){if(tok!==S.token||sp.stop)return;if(last==null)last=t;const dt=(t-last)/1000;last=t;
     if(!S.paused&&(sp.timer||sp.started))sp.elapsed+=dt;
     if(sp.audio&&sp.started&&!sp.timer){sp.char=audioChar(sp);sp.charAt=sp.elapsed}
-    const pos=spPos(sp);highlight(pos);
+    const pos=spPos(sp);highlight(pos);const mt=metaText();if(mt!==S.metaShown)$('meta').textContent=S.metaShown=mt;
     $('timeline').style.setProperty('--progress',Math.min(100,Math.floor(pos/sp.len*100))+'%');requestAnimationFrame(step)}
   requestAnimationFrame(step)}
 function computeCues(sc){const say=sc.say.toLowerCase(),n=sc.draw.length,cues=[];
   sc.draw.forEach((e,i)=>{let c=-1;if(typeof e.cue==='string'&&e.cue.trim())c=say.indexOf(e.cue.trim().toLowerCase());
-    if(c<0)c=Math.floor(i/Math.max(1,n)*sc.say.length*.6);cues.push(c)});
+    if(c<0)c=Math.floor(i/Math.max(1,n)*sc.say.length*.85);cues.push(c)});   // uncued: spread over most of the narration, not bunched at the start
   for(let i=0;i<n;i++){if(i===0)cues[i]=Math.min(cues[i],12);else cues[i]=Math.max(cues[i],cues[i-1])}
   return cues.map((c,i)=>i===0?0:Math.max(0,c-8))}
 
@@ -107,18 +118,19 @@ function drawBudget(sp,from,to){const T=sp.times;
   const cps=sp.charAt>0.8&&sp.char>12?sp.char/sp.charAt:15*S.speed;   // browser voice: characters per second measured from its word events so far
   return(to-from)/cps*S.speed*1000*.85}
 /* ---------- playback ---------- */
-async function playScene(i,tok){const sc=S.scenes[i];S.idx=i;$('timeline').style.setProperty('--progress','0%');renderTimeline();setCaption(sc.say);
+async function playScene(i,tok){const sc=S.scenes[i];S.idx=i;S.sp=null;$('timeline').style.setProperty('--progress','0%');renderTimeline();setCaption(sc.say);
   if(sc.clear)await clearBoard(tok);else if(S.boardIdx!==prevTrack(i))await rebuildBefore(i,tok);
   if(tok!==S.token)return;
   if(typeof waitGate==='function'){startGate(i+1);await waitGate(i);if(tok!==S.token)return}   // scene gate: checked ahead, waits at most 0.4 s
   await preflight(i,tok);if(tok!==S.token)return;S.drawScene=i;   // clear:true scenes are test-drawn invisibly and corrected first
   const sp=startSpeech(sc.say,tok);S.sp=sp;startClock(sp,tok);const cues=computeCues(sc);
   if(!S.muted&&S.tts!=='browser')for(const nx of S.scenes.slice(i+1,i+3))fetchTTS(nx.say).catch(()=>{});   // prefetch two ahead: no gap between scenes
-  for(let k=0;k<sc.draw.length;k++){await until(()=>spPos(sp)>=cues[k]||spFinished(sp),tok);if(tok!==S.token)return;const gap=k+1<cues.length?drawBudget(sp,Math.max(cues[k],spPos(sp)),cues[k+1]):0;
+  for(let k=0;k<sc.draw.length;k++){await until(()=>spPos(sp)>=cues[k]||spFinished(sp),tok);if(tok!==S.token)return;const gap=drawBudget(sp,Math.max(cues[k],spPos(sp)),k+1<cues.length?cues[k+1]:sp.len);   // the last drawing gets the rest of the sentence
     await drawEl(sc.draw[k],tok,false,gap);if(tok!==S.token)return}
   afterScene(i);
   await until(()=>spFinished(sp),tok);if(tok!==S.token)return;
   if(S.vb){await camera(null,1,tok);if(tok!==S.token)return}   // a zoomed camera eases back out before the next scene
+  sc.dur=Math.round((sp.elapsed*S.speed+1+sc.pause)*10)/10;   // measured: replaces the estimate on the timeline
   await tween(1000+sc.pause*1000,()=>{},tok);sp.stop=true;if(tok!==S.token)return;S.boardIdx=i;highlight(1e9)}
 async function run(start){const tok=++S.token;S.paused=false;S.playing=true;board.classList.remove('paused');hideOverlay();updateButtons();
   try{for(let i=start;;i++){
