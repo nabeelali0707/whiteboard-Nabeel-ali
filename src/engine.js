@@ -1,7 +1,7 @@
 /* ---------- shared state ---------- */
 const S={scenes:[],title:'',lang:'en',idx:-1,playing:false,paused:false,muted:false,speed:1,token:0,boardIdx:-2,
   streaming:false,genBusy:false,fBusy:false,fCtl:null,genCtl:null,ins:null,sp:null,voice:null,voices:[],tier:'default',curated:false,
-  llm:'demo',tts:'browser',ttsVoice:'',ttsList:[],audio:null,ttsWarned:false,ids:new Map(),hl:-1,els:[],drawScene:-1,reduce:false,focus:null,plan:null};
+  llm:'demo',tts:'browser',ttsVoice:'',ttsList:[],audio:null,ttsWarned:false,ids:new Map(),hl:-1,els:[],drawScene:-1,reduce:false,focus:null,plan:null,renderStats:{dropped:0,layoutFailures:0,erased:0}};
 const board=$('board'),layer=$('layer'),defs=$('defs'),pen=$('pen'),penBody=$('penBody');
 const frame=()=>new Promise(r=>requestAnimationFrame(r));
 const sleepRaw=ms=>new Promise(r=>setTimeout(r,ms));
@@ -29,6 +29,38 @@ function smooth(pts){let d='M'+PT(pts[0]);for(let i=0;i<pts.length-1;i++){
   d+=` C${PT([p1[0]+(p2[0]-p0[0])/6,p1[1]+(p2[1]-p0[1])/6])} ${PT([p2[0]-(p3[0]-p1[0])/6,p2[1]-(p3[1]-p1[1])/6])} ${PT(p2)}`}return d}
 const px=(a,def)=>(Array.isArray(a)&&a.length>=2&&isFinite(a[0])&&isFinite(a[1]))?[clamp(+a[0],.2,11.8)*CELL,clamp(+a[1],.2,6.8)*CELL]:def;
 const colorOf=n=>COLORS[n]||COLORS.ink;
+/* References are resolved from the rendered board, never from model geometry. */
+function renderIssue(kind,el,reason){if(S.dry)return;S.renderStats[kind]=(S.renderStats[kind]||0)+1;console.warn('[layout] '+kind,el&&el.id||el&&el.t||'',reason)}
+function refInfo(ref){
+  if(typeof ref!=='string')return null;
+  const direct=S.ids.get(ref);if(direct)return{E:direct};
+  const m=/^(.+)@((?:0|1)(?:\.\d+)?|\.\d+)$/.exec(ref);
+  if(m){const E=S.ids.get(m[1]),u=+m[2];return E&&E.graph&&u>=0&&u<=1?{E,u}:null}
+  const dot=ref.lastIndexOf('.');if(dot<1)return null;
+  const E=S.ids.get(ref.slice(0,dot)),part=ref.slice(dot+1);return E&&E.anchors&&Object.hasOwn(E.anchors,part)?{E,part}:null;
+}
+function elPoint(E,p){const k=E.scale||1;return[E.center[0]+(p[0]-E.center[0])*k+(E.dx||0),E.center[1]+(p[1]-E.center[1])*k+(E.dy||0)]}
+function refPt(ref,fallback=null){
+  if(Array.isArray(ref))return px(ref,fallback);
+  const a=refInfo(ref);if(!a)return fallback;const p=a.part?a.E.anchors[a.part]:a.u!=null?a.E.graph.point(a.u):a.E.center;
+  return p&&p.every(Number.isFinite)?elPoint(a.E,p):fallback;
+}
+function refBounds(ref){const a=refInfo(ref);if(!a)return null;
+  if(a.part){const r=a.E.partBounds&&a.E.partBounds[a.part];if(r){const p=elPoint(a.E,r.slice(0,2)),q=elPoint(a.E,r.slice(2));return[p[0],p[1],q[0],q[1]]}const p=refPt(ref);return p&&[p[0]-12,p[1]-12,p[0]+12,p[1]+12]}
+  return a.E.bbox||null;
+}
+function refEdge(ref,toward,side){const a=refInfo(ref),p=refPt(ref),b=refBounds(ref);if(!p||!a||!b||a.part||a.u!=null)return p;
+  const cx=(b[0]+b[2])/2,cy=(b[1]+b[3])/2,rx=(b[2]-b[0])/2,ry=(b[3]-b[1])/2;
+  if(!(rx&&ry))return p;
+  let dx=toward[0]-cx,dy=toward[1]-cy;
+  if(['left','right','top','bottom'].includes(side)){dx=side==='left'?-1:side==='right'?1:0;dy=side==='top'?-1:side==='bottom'?1:0}
+  const len=Math.hypot(dx,dy)||1,k=a.E.src&&['circle','ellipse'].includes(a.E.src.t)?1/Math.sqrt(dx*dx/(rx*rx)+dy*dy/(ry*ry)):Math.min(rx/(Math.abs(dx)||1e-9),ry/(Math.abs(dy)||1e-9));
+  return[cx+dx*k+dx/len*12,cy+dy*k+dy/len*12];
+}
+function connected(E){return S.els.filter(x=>x!==E&&x.endpointRefs&&Object.values(x.endpointRefs).some(ref=>{const a=refInfo(ref);return a&&a.E===E}))}
+async function refreshLinks(E,tok){if(S.dry)return;const links=connected(E).map(x=>({x,src:x.src,scene:x.scene})),scene=S.drawScene;
+  for(const l of links){wipe(l.x);S.drawScene=l.scene;await drawEl(l.src,tok,true)}S.drawScene=scene;
+}
 /* ---------- board map: what is where. Model coordinates are only a first guess and models routinely stack things,
  * so everything is checked against the board at draw time. Same draw order gives the same layout, so rebuilds match.
  * ponytail: rectangles only (circle corners count as solid), linear scan, fine for the ~30 items a board holds. */
@@ -42,12 +74,12 @@ const textRect=n=>{const r=rectOf(n),h=(r[3]-r[1])*.12;return[r[0],r[1]+h,r[2],r
 const BOARD=[6,6,W-6,H-6];
 const quadPts=(a,m,b)=>Array.from({length:41},(_,i)=>{const u=i/40,v=1-u;return[v*v*a[0]+2*v*u*m[0]+u*u*b[0],v*v*a[1]+2*v*u*m[1]+u*u*b[1]]});
 function ctrl(a,b,cv){const L=Math.hypot(b[0]-a[0],b[1]-a[1])||1;return[(a[0]+b[0])/2-(b[1]-a[1])/L*cv*L*.5,(a[1]+b[1])/2+(b[0]-a[0])/L*cv*L*.5]}
-function wipe(E){if(!S.dry)E.o.remove();items=items.filter(i=>i.E!==E);   // a dry run (src/verify.js) only forgets it, the picture stays
+function wipe(E,keepLinks=false){if(!keepLinks)for(const link of connected(E))wipe(link);if(!S.dry)E.o.remove();items=items.filter(i=>i.E!==E);   // a dry run (src/verify.js) only forgets it, the picture stays
   S.els=S.els.filter(x=>x!==E);for(const[k,v]of S.ids)if(v===E)S.ids.delete(k)}
 // a shape got moved? arrows aimed at where it was must follow it
 function follow(p){const m=items.find(i=>i.orig&&(i.E.dx||i.E.dy)&&inRect(p,i.orig,14));return m?[p[0]+m.E.dx,p[1]+m.E.dy]:p}
 function trimEnd(p,q,skip){const L=Math.hypot(q[0]-p[0],q[1]-p[1])||1,at=k=>[p[0]+(q[0]-p[0])*k/L,p[1]+(q[1]-p[1])*k/L];
-  const inside=pt=>items.some(i=>i.kind==='shape'&&!i.graph&&!skip.includes(i)&&inRect(pt,i.box));let k=0;
+  const inside=pt=>items.some(i=>(i.kind==='shape'&&!i.graph||i.kind==='text')&&!skip.includes(i)&&inRect(pt,i.box));let k=0;   // an arrow ends at the edge of a shape or a text, never inside it
   while(k<L*.9&&inside(at(k)))k+=4;return k?at(Math.min(k+8,L*.9)):p}
 // smallest bend that misses everything except what the arrow connects; graphs are excluded because arrows annotate them
 function routeCurve(a,b,cv,owners){const clear=c=>{const pts=quadPts(a,ctrl(a,b,c),b);
@@ -71,6 +103,8 @@ function blockers(E,dx,dy){const out=[],U=shift(E.u,dx,dy),T=E.t.map(r=>shift(r,
   for(const i of items){let bad=T.some(r=>i.kind==='line'?(!E.shape&&i.pts.some(p=>inRect(p,r))):i.kind==='text'&&hit(r,i.box,2));
     if(!bad&&i.kind==='shape')bad=hit(U,i.box,3)&&(E.ds||i.ds||(!within(U,i.box)&&!(E.shape&&within(i.box,U))));   // nesting is fine for boxes, never for a data structure (its box is not a container)
     if(!bad&&i.kind==='text'&&E.shape)bad=hit(U,i.box,2)&&!within(i.box,U);
+    // a shape must not swallow the head of an arrow already drawn (8 px inside, as the checker); arrows passing through, like field lines, are fine
+    if(!bad&&i.kind==='line'&&E.shape&&!E.graph&&i.E.src&&i.E.src.t==='arrow'&&i.pts.length){const In=[U[0]+8,U[1]+8,U[2]-8,U[3]-8];bad=inRect(i.pts[i.pts.length-1],In)&&!inRect(i.pts[0],In)}
     if(bad)out.push(i)}return out}
 function settle(E,el){E.shape=el.t!=='text';E.ds=DS_KINDS.has(el.t)||el.t==='mascot'||el.t==='bubble';E.u=rectOf(E.g);E.t=E.parts.filter(p=>p.k==='t').map(p=>textRect(p.node));
   const u=E.u,bx=Math.max(BOARD[0]-u[0],0)+Math.min(BOARD[2]-u[2],0),by=Math.max(BOARD[1]-u[1],0)+Math.min(BOARD[3]-u[3],0);
@@ -79,9 +113,16 @@ function settle(E,el){E.shape=el.t!=='text';E.ds=DS_KINDS.has(el.t)||el.t==='mas
   let dx=bx,dy=by,found=false;
   for(let r=0;r<=320&&!found;r+=16)for(let k=0;k<(r?16:1)&&!found;k++){const a=k*Math.PI/8,x=bx+r*Math.cos(a),y=by+r*Math.sin(a);
     if(within(shift(u,x,y),BOARD)&&!blockers(E,x,y).length){dx=x;dy=y;found=true}}
+  if(!found){const font=E.parts.filter(p=>p.k==='t').map(p=>p.size||99),k=Math.max(.75,font.length?22/Math.min(...font):.75);
+    if(k<1){const c=E.center,scaled=rr=>[c[0]+(rr[0]-c[0])*k,c[1]+(rr[1]-c[1])*k,c[0]+(rr[2]-c[0])*k,c[1]+(rr[3]-c[1])*k],old=E.u,oldT=E.t;E.u=scaled(old);E.t=oldT.map(scaled);
+      const sx=Math.max(BOARD[0]-E.u[0],0)+Math.min(BOARD[2]-E.u[2],0),sy=Math.max(BOARD[1]-E.u[1],0)+Math.min(BOARD[3]-E.u[3],0);
+      for(let r=0;r<=320&&!found;r+=16)for(let j=0;j<(r?16:1)&&!found;j++){const a=j*Math.PI/8,x=sx+r*Math.cos(a),y=sy+r*Math.sin(a);if(within(shift(E.u,x,y),BOARD)&&!blockers(E,x,y).length){dx=x;dy=y;found=true}}
+      if(found){const g=svgEl('g',{transform:`translate(${c[0]} ${c[1]}) scale(${k}) translate(${-c[0]} ${-c[1]})`});while(E.g.firstChild)g.appendChild(E.g.firstChild);E.g.appendChild(g);E.scale=k;u.splice(0,4,...E.u)}else{E.u=old;E.t=oldT}
+    }
+  }
   // no room left anywhere: wipe what is in the way, like a teacher making space
   // (a mascot or bubble is decoration: it never wipes the lesson, it is left out instead)
-  if(!found){if(el.t==='mascot'||el.t==='bubble'){E.drop=true;return}new Set(blockers(E,bx,by).map(i=>i.E)).forEach(wipe)}
+  if(!found){renderIssue('layoutFailures',el,'no free placement');if(el.t==='mascot'||el.t==='bubble'){E.drop=true;renderIssue('dropped',el,'crowded decoration');return}new Set(blockers(E,bx,by).map(i=>i.E)).forEach(x=>{renderIssue('erased',x.src,'collision fallback');wipe(x)})}
   E.dx=dx;E.dy=dy;if(dx||dy)E.o.setAttribute('transform','translate('+f1(dx)+' '+f1(dy)+')');
   if(E.shape)unhideLabels(shift(u,dx,dy),E);
   if((el.t==='box'||el.t==='circle')&&E.t.length){const U=shift(u,dx,dy),L=shift(E.t[0],dx,dy),inner=items.filter(i=>i.kind!=='line'&&i.E!==E&&within(i.box,U)&&hit(i.box,L,2));   // drawn AROUND something: its own label must not land on it
@@ -102,7 +143,7 @@ function unhideLabels(U,E){for(let k=0;k<items.length;k++){const i=items[k];if(i
     items[k]={...i,box:shift(i.box,0,dy)}}}
 
 /* ---------- part builders (a part is one stroke or one text run that gets revealed) ---------- */
-function newEl(el){const o=svgEl('g'),g=svgEl('g');o.appendChild(g);if(S.dry)o.style.visibility='hidden';layer.appendChild(o);return{o,g,dx:0,dy:0,parts:[],fills:[],anim:el.anim||null,animNode:g,center:[480,280],id:el.id!=null?String(el.id):null,flows:[]}}
+function newEl(el){const o=svgEl('g'),g=svgEl('g');o.appendChild(g);if(S.dry)o.style.visibility='hidden';layer.appendChild(o);return{o,g,dx:0,dy:0,parts:[],fills:[],anim:el.anim||null,animNode:g,center:[480,280],id:el.id!=null?String(el.id):null,anchors:{},partBounds:{},partNodes:{},flows:[]}}
 function addPath(E,d,color,o={}){const sc=o.scale||1,tx=o.tx||0,ty=o.ty||0,parent=o.parent||E.g;
   const node=svgEl('path',{d,fill:'none',stroke:color,'stroke-width':(o.w||4.5)/sc,'stroke-linecap':'round','stroke-linejoin':'round'});
   parent.appendChild(node);const len=node.getTotalLength()||1;
@@ -177,12 +218,12 @@ const DS_KINDS=new Set(['array','list','tree','stack','queue','net','code']);
 const rectD=(r,x0,y0,x1,y1,j=1.8)=>{const jj=()=>(r()*2-1)*j,q=[[x0+jj(),y0+jj()],[x1+jj(),y0+jj()],[x1+jj(),y1+jj()],[x0+jj(),y1+jj()]];let d='M'+PT(q[0]);for(let i=1;i<=4;i++)d+=' '+wob(q[i-1],q[i%4],r,1.6);return d};
 const ringD=(r,cx,cy,rad)=>{const a0=r()*6.28,pts=[];for(let i=0;i<=10;i++){const a=a0+i*2*Math.PI*1.05/10,k=1+(r()-.5)*.05;pts.push([cx+rad*k*Math.cos(a),cy+rad*k*Math.sin(a)])}return smooth(pts)};
 function pointerLabel(E,x,yTop,text,col){addPath(E,`M${PT([x,yTop+26])} L${PT([x,yTop])}`,col,{w:3.5});addPath(E,arrowHead([x,yTop],[0,-1],12),col,{w:3.5});addText(E,text,x,yTop+52,26,col)}
-function buildDS(el,E,r,color){const t=el.t,c=px(el.at,[480,280]);E.center=c;
+function buildDS(el,E,r,color){const t=el.t,c=refPt(el.at,[480,280]);E.center=c;
   const hl=new Set((Array.isArray(el.hl)?el.hl:[]).map(x=>typeof x==='number'?x:String(x))),HL=COLORS.orange,val=v=>String(v==null?'':v).slice(0,7);
   const ptrs=()=>{const o=el.ptr&&typeof el.ptr==='object'&&!Array.isArray(el.ptr)?el.ptr:{},by={};for(const k of Object.keys(o).slice(0,8)){const i=Math.round(+o[k]);if(i>=0)(by[i]||(by[i]=[])).push(String(k).slice(0,6))}return by};
   if(t==='array'){const items=(Array.isArray(el.items)?el.items:[]).slice(0,12);if(!items.length){E.g.remove();return null}
     const n=items.length,cw=Math.min(1,10.4/n)*CELL,ch=Math.min(.95*CELL,cw),x0=c[0]-n*cw/2,y0=c[1]-ch/2;
-    E.array={n,cw,ch,x0,y0,range:[0,n-1],probe:null};
+    E.array={n,cw,ch,x0,y0,range:[0,n-1],probe:null};for(let i=0;i<n;i++){E.anchors[i]=[x0+(i+.5)*cw,c[1]];E.partBounds[i]=[x0+i*cw,y0,x0+(i+1)*cw,y0+ch]}
     items.forEach((v,i)=>{const on=hl.has(i),col=on?HL:color;addPath(E,rectD(r,x0+i*cw+2,y0,x0+(i+1)*cw-2,y0+ch),col,{fill:on?1:0,w:4});addText(E,val(v),x0+(i+.5)*cw,y0+ch/2+11,Math.min(34,cw*.42),col)});
     if(el.indices!==false)items.forEach((_,i)=>addText(E,String(i),x0+(i+.5)*cw,y0+ch+26,24,COLORS.ink));
     const by=ptrs();for(const i in by)if(+i<n)pointerLabel(E,x0+(+i+.5)*cw,y0+ch+(el.indices===false?10:36),by[i].join(','),COLORS.red);
@@ -198,7 +239,7 @@ function buildDS(el,E,r,color){const t=el.t,c=px(el.at,[480,280]);E.center=c;
   if(t==='tree'){const arr=(Array.isArray(el.nodes)?el.nodes:[]).slice(0,15);if(!arr.length||arr[0]==null){E.g.remove();return null}
     const pos={};let k=0;const walk=(i,d)=>{if(i>=arr.length||arr[i]==null)return;walk(2*i+1,d+1);pos[i]={x:k++,d};walk(2*i+2,d+1)};walk(0,0);   // in-order index gives x, depth gives y
     const n=k,maxD=Math.max(...Object.values(pos).map(p=>p.d)),dx=clamp(9.6/n,.7,1.25)*CELL,dy=clamp(4.2/Math.max(maxD,1),.95,1.3)*CELL,rad=Math.min(.4*CELL,dx*.42),x0=c[0]-(n-1)*dx/2,y0=c[1]-maxD*dy/2;
-    const at=i=>[x0+pos[i].x*dx,y0+pos[i].d*dy];
+    const at=i=>[x0+pos[i].x*dx,y0+pos[i].d*dy];for(const i in pos){E.anchors[i]=at(i);const [x,y]=at(i);E.partBounds[i]=[x-rad,y-rad,x+rad,y+rad]}
     for(const i in pos)for(const j of[2*i+1,2*i+2])if(pos[j]){const a=at(i),b=at(j),L=Math.hypot(b[0]-a[0],b[1]-a[1])||1,u=[(b[0]-a[0])/L,(b[1]-a[1])/L];
       addPath(E,`M${PT([a[0]+u[0]*rad,a[1]+u[1]*rad])} L${PT([b[0]-u[0]*rad,b[1]-u[1]*rad])}`,COLORS.ink,{w:3.5})}
     for(const i in pos){const p=at(i),on=hl.has(+i),col=on?HL:color;addPath(E,ringD(r,p[0],p[1],rad),col,{fill:on?1:0,w:4});addText(E,val(arr[i]),p[0],p[1]+rad*.36,Math.min(30,rad*1.05),col)}
@@ -215,6 +256,7 @@ function buildDS(el,E,r,color){const t=el.t,c=px(el.at,[480,280]);E.center=c;
     const edges=(Array.isArray(el.edges)?el.edges:[]).slice(0,22).filter(x=>Array.isArray(x)&&nodes.includes(String(x[0]))&&nodes.includes(String(x[1])));
     const n=nodes.length,R=clamp(+el.r||2.1,1,2.8)*CELL,nr=.36*CELL,P={};
     nodes.forEach((v,i)=>{const a=-Math.PI/2+i*2*Math.PI/n;P[v]=n===1?c:n===2?[c[0]+(i?1:-1)*R*.8,c[1]]:[c[0]+R*1.45*Math.cos(a),c[1]+R*.92*Math.sin(a)]});
+    for(const name of nodes){E.anchors[name]=P[name];const [x,y]=P[name];E.partBounds[name]=[x-nr,y-nr,x+nr,y+nr]}
     for(const x of edges){const a=P[String(x[0])],b=P[String(x[1])],L=Math.hypot(b[0]-a[0],b[1]-a[1])||1,u=[(b[0]-a[0])/L,(b[1]-a[1])/L],s=[a[0]+u[0]*nr,a[1]+u[1]*nr],f=[b[0]-u[0]*(nr+(el.directed?3:0)),b[1]-u[1]*(nr+(el.directed?3:0))];
       addPath(E,`M${PT(s)} L${PT(f)}`,COLORS.ink,{w:3.5});if(el.directed)addPath(E,arrowHead(f,u,15),COLORS.ink,{w:3.5});
       if(x[2]!=null)addText(E,val(x[2]),(a[0]+b[0])/2-u[1]*20,(a[1]+b[1])/2+u[0]*20+9,26,COLORS.purple)}
@@ -236,11 +278,31 @@ function buildEl(el){
   const seed=hashStr(JSON.stringify(el)),r=rng(seed),E=newEl(el),color=colorOf(el.color),t=el.t;
   const cell=n=>n*CELL;
   if(DS_KINDS.has(t))return buildDS(el,E,r,color);
-  if(t==='text'){const c=px(el.at,[480,280]),size=SIZES[el.size]||SIZES.m,str=String(el.text||'').slice(0,60);if(!str){E.g.remove();return null}
-    E.center=c;const p=addText(E,str,c[0],c[1]+size*.32,size,color,{align:el.align==='left'?'left':'center'});
+  if(typeof Figures!=='undefined'&&Figures.kinds.has(t)){
+    const fig=Figures.compile(el);if(!fig||!fig.parts.length){E.o.remove();return null}
+    if(fig.dropped)for(let i=0;i<fig.dropped;i++)renderIssue('dropped',el,'invalid figure part');
+    const c=refPt(el.at,[480,280]),b=fig.bounds||[0,0,100,100],bw=Math.max(1,b[2]-b[0]),bh=Math.max(1,b[3]-b[1]),size=clamp(+el.size||3.2,.5,10)*CELL;
+    const sc=Math.min(size/Math.max(bw,bh),el.w?clamp(+el.w,.4,11)*CELL/bw:Infinity,el.h?clamp(+el.h,.4,6.5)*CELL/bh:Infinity),tx=c[0]-(b[0]+b[2])*sc/2,ty=c[1]-(b[1]+b[3])*sc/2;
+    E.center=c;E.figure=true;const shape=svgEl('g',{transform:`translate(${f1(tx)} ${f1(ty)}) scale(${sc})`});E.g.appendChild(shape);
+    for(const part of fig.parts){const before=E.parts.length;
+      if(part.s==='text')addText(E,part.text,part.at[0],part.at[1],part.size||8,colorOf(part.c||el.color),{parent:shape,free:1});
+      else addPath(E,part.d,colorOf(part.c||el.color),{parent:shape,scale:sc,tx,ty,fill:part.fill,w:4.2});
+      if(part.s==='text'){const p=E.parts[E.parts.length-1],at=p.at;p.at=f=>{const q=at(f);return[tx+q[0]*sc,ty+q[1]*sc]};p.size*=sc}
+      if(part.n){E.partNodes[part.n]=E.parts.slice(before).map(p=>p.node);const r=part.bbox;if(r)E.partBounds[part.n]=[tx+r[0]*sc,ty+r[1]*sc,tx+r[2]*sc,ty+r[3]*sc]}
+    }
+    for(const [name,p] of Object.entries(fig.anchors||{}))E.anchors[name]=[tx+p[0]*sc,ty+p[1]*sc];
+    if(el.label)label(E,el.label,c[0],ty+b[3]*sc+26,28,color);return E
+  }
+
+  if(t==='text'){const c=refPt(el.at,[480,280]),size=SIZES[el.size]||SIZES.m,str=String(el.text||'').slice(0,240);if(!str){E.g.remove();return null}
+    E.center=c;
+    if(textW(str,size)>W-28){let fs=size,lines=[];for(const z of [...new Set([size,...Object.values(SIZES).filter(v=>v<size).sort((a,b)=>b-a)])]){fs=z;lines=wrapWords(str,Math.max(4,Math.floor(str.length*(W-28)/textW(str,z))),40);if(lines.every(l=>textW(l,z)<=W-28)&&lines.length*z*1.25<H-24)break}
+      if(lines.some(l=>textW(l,fs)>W-28)){renderIssue('dropped',el,'word exceeds board width');E.o.remove();return null}
+      lines.forEach((line,i)=>addText(E,line,c[0],c[1]+(i-(lines.length-1)/2)*fs*1.25+fs*.32,fs,color,{align:el.align==='left'?'left':'center'}));return E}
+    const p=addText(E,str,c[0],c[1]+size*.32,size,color,{align:el.align==='left'?'left':'center'});
     if(el.underline)addPath(E,`M${PT([p.x0,c[1]+size*.32+12])} ${wob([p.x0,c[1]+size*.32+12],[p.x0+p.wd,c[1]+size*.32+9],r,3)}`,color,{w:4});
     return E}
-  if(t==='box'||t==='circle'){const c=px(el.at,[480,280]);E.center=c;let d,lbl=el.label!=null&&el.label!==''?String(el.label).slice(0,40):'',ls;
+  if(t==='box'||t==='circle'){const c=refPt(el.at,[480,280]);E.center=c;let d,lbl=el.label!=null&&el.label!==''?String(el.label).slice(0,40):'',ls;
     if(t==='box'){let w=clamp(+el.w||2,.4,11)*CELL;const h=clamp(+el.h||1.2,.4,6.5)*CELL;ls=lbl.length<=2?46:w<150?30:34;
       if(lbl){const f=fitLabel(lbl,ls,w-24);ls=f.size;w=Math.min(11*CELL,Math.max(w,f.w+28))}   // the label always fits inside
       const x0=c[0]-w/2,y0=c[1]-h/2,x1=c[0]+w/2,y1=c[1]+h/2,j=()=>(r()*2-1)*2.2;
@@ -252,21 +314,21 @@ function buildEl(el){
       d=smooth(pts)}
     addPath(E,d,color,{fill:1});if(lbl)label(E,lbl,c[0],c[1],ls,color);return E}
   if(t==='bubble'){const lines=wrapWords(String(el.text||el.label||'').slice(0,70));if(!lines.length){E.g.remove();return null}
-    const c=px(el.at,[700,140]),to=px(el.to,null),[bw,bh]=bubbleSize(lines);E.center=c;
+    const c=refPt(el.at,[700,140]),to=refPt(el.to,null),[bw,bh]=bubbleSize(lines);E.center=c;
     let tip=[c[0]-bw*.25,c[1]+bh/2+34];   // no target: the tail points down-left
     if(to){const v=[to[0]-c[0],to[1]-c[1]],L=Math.hypot(v[0],v[1])||1,k=Math.min((bw/2)/(Math.abs(v[0])||1e-6),(bh/2)/(Math.abs(v[1])||1e-6)),edge=k*L;
       tip=L<=edge+8?to:[c[0]+v[0]/L*Math.min(L,edge+38),c[1]+v[1]/L*Math.min(L,edge+38)]}
     addBubble(E,lines,c,tip,color);return E}
-  if(t==='mascot'){const c=px(el.at,[110,450]),size=clamp(+el.size||2,1.2,3)*CELL,sc=size/100,tx=c[0]-size/2,ty=c[1]-size/2;E.center=c;
+  if(t==='mascot'){const c=refPt(el.at,[110,450]),size=clamp(+el.size||2,1.2,3)*CELL,sc=size/100,tx=c[0]-size/2,ty=c[1]-size/2;E.center=c;
     const a=svgEl('g'),shape=svgEl('g',{transform:`translate(${f1(tx)} ${f1(ty)}) scale(${f1(sc*1000)/1000})`});E.g.appendChild(a);a.appendChild(shape);E.animNode=a;
     MASCOT(String(el.mood||'happy')).forEach(s=>addPath(E,s.d,colorOf(s.c),{parent:shape,scale:sc,tx,ty,fill:s.fill,w:4.2}));
     const lines=el.say?wrapWords(String(el.say).slice(0,60),18,2):[];
     if(lines.length){const[bw,bh]=bubbleSize(lines),right=c[0]+size*.45+bw<W-10,bc=[right?c[0]+size*.45+bw/2:c[0]-size*.45-bw/2,Math.max(bh/2+10,c[1]-size*.55-bh/2+20)];
       addBubble(E,lines,bc,[c[0]+(right?1:-1)*size*.28,c[1]-size*.3],color)}
     if(!el.anim)E.anim='bob';return E}
-  if(t==='tag'){const T=px(el.to,null)||px(el.at,[480,280]),str=String(el.text||el.label||'').slice(0,24);if(!str){E.g.remove();return null}
+  if(t==='tag'){const T=refPt(el.to,null)||refPt(el.at,[480,280]),str=String(el.text||el.label||'').slice(0,24);if(!str){E.g.remove();return null}
     // a label with a leader line to one part of a drawing; the text goes in the first free spot near where it was asked for
-    const size=28,tw=textW(str,size),hh=20,want=px(el.at,null)||[T[0]+2.2*CELL,T[1]-1.2*CELL],box=p=>[p[0]-tw/2-6,p[1]-hh,p[0]+tw/2+6,p[1]+hh],cands=[want];
+    const size=28,tw=textW(str,size),hh=20,want=refPt(el.at,null)||[T[0]+2.2*CELL,T[1]-1.2*CELL],box=p=>[p[0]-tw/2-6,p[1]-hh,p[0]+tw/2+6,p[1]+hh],cands=[want];
     for(const d of[1.5,2.1,2.8,3.6])for(let k=0;k<8;k++){const a=-Math.PI/4-k*Math.PI/4;cands.push([T[0]+Math.cos(a)*d*CELL,T[1]+Math.sin(a)*d*CELL*.75])}
     let P=cands.find(p=>labelFree(box(p),[],[]))||want;P=[clamp(P[0],tw/2+14,W-tw/2-14),clamp(P[1],28,H-22)];
     const v=[T[0]-P[0],T[1]-P[1]],k=Math.min((tw/2+8)/(Math.abs(v[0])||1e-6),(hh+4)/(Math.abs(v[1])||1e-6)),st=[P[0]+v[0]*Math.min(k,1),P[1]+v[1]*Math.min(k,1)];E.center=P;
@@ -275,12 +337,16 @@ function buildEl(el){
     label(E,str,P[0],P[1],size,color);
     for(const p of E.parts)if(p.k==='t')items.push({E,kind:'text',box:textRect(p.node)});if(E.lpts)items.push({E,kind:'line',pts:E.lpts});
     return E}
-  if(t==='arrow'||t==='line'){let a=px(el.from,[320,280]),b=px(el.to,[640,280]),cv=clamp(+el.curve||0,-1.2,1.2),skip=[],way=null;
-    if(t==='arrow'){a=follow(a);b=follow(b);const a0=a,b0=b;   // "line" is left alone: diameters and radii start inside shapes on purpose
+  if(t==='arrow'||t==='line'){let a=refPt(el.from,typeof el.from==='string'?px(el.fromAt,null):[320,280]),b=refPt(el.to,typeof el.to==='string'?px(el.toAt,null):[640,280]),cv=clamp(+el.curve||0,-1.2,1.2),skip=[],way=null;
+    if(!a||!b){renderIssue('dropped',el,'unknown endpoint');E.o.remove();return null}
+    const linked=typeof el.from==='string'||typeof el.to==='string';
+    if(linked){E.endpointRefs={from:el.from,to:el.to};const a0=a,b0=b;a=typeof el.from==='string'?refEdge(el.from,b0,el.fromSide)||a:a;b=typeof el.to==='string'?refEdge(el.to,a0,el.toSide)||b:b}
+    if(t==='arrow'&&!linked){a=follow(a);b=follow(b);const a0=a,b0=b;   // "line" is left alone: diameters and radii start inside shapes on purpose
       skip=items.filter(i=>i.kind==='shape'&&inRect(a0,i.box)&&inRect(b0,i.box));   // both ends inside one box: it is a container
       a=trimEnd(a0,b0,skip);b=trimEnd(b0,a,skip);
       if(Math.hypot(b[0]-a[0],b[1]-a[1])>=8){const owners=items.filter(i=>i.box&&(inRect(a0,i.box,14)||inRect(b0,i.box,14))).map(i=>i.E),c=routeCurve(a,b,cv,owners);
         if(c!==null)cv=c;else{const tg=items.find(i=>i.kind==='shape'&&!i.graph&&inRect(b0,i.box,14));way=elbow(a,b,owners,tg&&tg.box);if(way){cv=0;b=way[3]}}}}
+    if(linked){const owners=[refInfo(el.from),refInfo(el.to)].filter(Boolean).map(x=>x.E),routed=routeCurve(a,b,cv,owners);if(routed!==null)cv=routed}
     const len=Math.hypot(b[0]-a[0],b[1]-a[1])||1;
     if(len<8){E.g.remove();return null}
     let nx=-(b[1]-a[1])/len,ny=(b[0]-a[0])/len;const m=[(a[0]+b[0])/2+nx*cv*len*.5,(a[1]+b[1])/2+ny*cv*len*.5];
@@ -291,7 +357,7 @@ function buildEl(el){
     if(el.label){if(ny>0.15){nx=-nx;ny=-ny}if(Math.abs(ny)<=.15&&nx<0){nx=-nx}
       if(Math.abs(nx)>.5){if(el.side==='left'&&nx>0)nx=-nx;else if(el.side==='right'&&nx<0)nx=-nx}
       const mid=cv?[.25*a[0]+.5*m[0]+.25*b[0],.25*a[1]+.5*m[1]+.25*b[1]]:E.center;
-      const lw=Math.min(String(el.label).length,40)*12+10,tx=(b[0]-a[0])/len,ty=(b[1]-a[1])/len;let lx=mid[0]+nx*44,ly=mid[1]+ny*34;
+      const lw=textW(String(el.label).slice(0,40),28)+10,tx=(b[0]-a[0])/len,ty=(b[1]-a[1])/len;let lx=mid[0]+nx*44,ly=mid[1]+ny*34;
       // usual spot, other side, farther out, then slid along the arrow; first one that touches nothing wins
       search:for(const along of[0,.25,-.25,.4,-.4,.5,-.5])for(const[s,d]of[[1,1],[-1,1],[1,1.8],[-1,1.8],[1,2.6],[-1,2.6]]){
         const x=mid[0]+tx*along*len+nx*44*s*d,y=mid[1]+ty*along*len+ny*34*s*d;if(labelFree([x-lw/2,y-16,x+lw/2,y+16],E.pts,skip)){lx=x;ly=y;break search}}
@@ -299,21 +365,33 @@ function buildEl(el){
     items.push({E,kind:'line',pts:E.pts});
     return E}
   /* a wave with a chosen number of cycles: short blue light vs long red light, high vs low pitch. A graph's sine has one fixed shape. */
-  if(t==='wave'){const c=px(el.at,[480,280]),w=clamp(+el.w||4,1,10)*CELL,amp=clamp(+el.amp||.5,.15,1.5)*CELL,cyc=clamp(+el.cycles||3,.5,14),x0=c[0]-w/2,n=Math.max(48,Math.round(cyc*28));E.center=c;
+  if(t==='wave'){const c=refPt(el.at,[480,280]),w=clamp(+el.w||4,1,10)*CELL,amp=clamp(+el.amp||.5,.15,1.5)*CELL,cyc=clamp(+el.cycles||3,.5,14),x0=c[0]-w/2,n=Math.max(48,Math.round(cyc*28));E.center=c;
     let d='';for(let i=0;i<=n;i++){const u=i/n;d+=(i?'L':'M')+PT([x0+w*u,c[1]-amp*Math.sin(2*Math.PI*cyc*u)])+' '}
     addPath(E,d,color,{w:5});if(el.arrow)addPath(E,arrowHead([x0+w+16,c[1]],[1,0],16),color,{w:4.5});   // arrow: the wave travels to the right
     if(el.label)label(E,el.label,c[0],c[1]+amp+30,28,color);return E}
-  if(t==='graph'){const c=px(el.at,[480,280]),w=clamp(+el.w||4,1.5,10)*CELL,h=clamp(+el.h||3,1.2,5.5)*CELL,ox=c[0]-w/2,oy=c[1]+h/2;E.center=c;
+  if(t==='graph'&&(el.fn!=null||el.points!=null||el.curves!=null)){
+    const graph=typeof Figures!=='undefined'&&Figures.graph(el);if(!graph){E.o.remove();return null}
+    const c=refPt(el.at,[480,280]),w=clamp(+el.w||5,1.5,10)*CELL,h=clamp(+el.h||3,1.2,5.5)*CELL,x0=c[0]-w/2,y0=c[1]+h/2,[xmin,xmax]=graph.xrange,[ymin,ymax]=graph.yrange;
+    const point=p=>p&&p.every(Number.isFinite)?[x0+(p[0]-xmin)/(xmax-xmin)*w,y0-(p[1]-ymin)/(ymax-ymin)*h]:null;E.center=c;
+    E.graph={point:u=>point(graph.point(u)),top:y0-h,bottom:y0};E.anchors.origin=point([Math.max(xmin,Math.min(xmax,0)),Math.max(ymin,Math.min(ymax,0))]);E.anchors.curve=E.graph.point(.5)||c;
+    addPath(E,`M${PT([x0,y0-h])} L${PT([x0,y0])} L${PT([x0+w,y0])}`,COLORS.ink,{w:4});
+    for(const series of graph.series){let d='',open=false;for(const p of series.points){const q=point(p);if(!q||q[1]<y0-h||q[1]>y0){open=false;continue}d+=(open?' L':' M')+PT(q);open=true}if(d)addPath(E,d,colorOf(series.color||el.color),{w:4.5})}
+    for(const value of graph.ticks.x){const x=point([value,ymin])[0];addPath(E,`M${PT([x,y0])} v7`,COLORS.ink,{w:2});addText(E,String(Number(value.toPrecision(3))),x,y0+26,22,COLORS.ink)}
+    for(const value of graph.ticks.y){const y=point([xmin,value])[1];addPath(E,`M${PT([x0,y])} h-7`,COLORS.ink,{w:2});addText(E,String(Number(value.toPrecision(3))),x0-24,y+7,22,COLORS.ink)}
+    if(el.xlabel)addText(E,String(el.xlabel).slice(0,24),x0+w/2,y0+54,26,COLORS.ink);
+    if(el.ylabel)addText(E,String(el.ylabel).slice(0,24),x0-54,y0-h/2+8,26,COLORS.ink,{rot:-90,free:1});return E
+  }
+  if(t==='graph'){const c=refPt(el.at,[480,280]),w=clamp(+el.w||4,1.5,10)*CELL,h=clamp(+el.h||3,1.2,5.5)*CELL,ox=c[0]-w/2,oy=c[1]+h/2;E.center=c;
     addPath(E,`M${PT([ox,oy-h])} L${PT([ox,oy])} L${PT([ox+w,oy])}`,COLORS.ink,{w:4});
     addPath(E,`M${PT([ox-7,oy-h+12])} L${PT([ox,oy-h])} L${PT([ox+7,oy-h+12])} M${PT([ox+w-12,oy-7])} L${PT([ox+w,oy])} L${PT([ox+w-12,oy+7])}`,COLORS.ink,{w:4});
     const fn=Object.hasOwn(CURVES,el.curve)?CURVES[el.curve]:CURVES.line;
-    const point=u=>[ox+w*u,oy-h*clamp(fn(u),0,1)];E.graph={point,top:oy-h,bottom:oy};
+    const point=u=>[ox+w*u,oy-h*clamp(fn(u),0,1)];E.graph={point,top:oy-h,bottom:oy};E.anchors.origin=[ox,oy];E.anchors.curve=point(.5);
     let d='';for(let i=0;i<=60;i++)d+=(i?'L':'M')+PT(point(i/60))+' ';
     addPath(E,d,color,{w:5});
     if(el.xlabel)addText(E,String(el.xlabel).slice(0,24),ox+w/2,oy+38,26,COLORS.ink);
     if(el.ylabel)addText(E,String(el.ylabel).slice(0,24),ox-18,oy-h/2+8,26,COLORS.ink,{rot:-90,free:1});
     return E}
-  if(t==='icon'||t==='path'){const c=px(el.at,[480,280]),size=clamp(+el.size||2,.5,6)*CELL,sc=size/100,tx=c[0]-size/2,ty=c[1]-size/2;E.center=c;
+  if(t==='icon'||t==='path'){const c=refPt(el.at,[480,280]),size=clamp(+el.size||2,.5,6)*CELL,sc=size/100,tx=c[0]-size/2,ty=c[1]-size/2;E.center=c;
     let specs;
     if(t==='path'){const ds=(Array.isArray(el.d)?el.d:[el.d]).map(s=>typeof s==='string'?{d:s}:s&&typeof s.d==='string'?{d:s.d,c:s.c,fill:s.fill}:null).filter(s=>s&&PATH_OK.test(s.d)).slice(0,10);
       if(!ds.length){E.g.remove();return null}specs=ds}   // model-drawn icon: up to 10 strokes, each its own colour
@@ -321,8 +399,9 @@ function buildEl(el){
     if(!specs){const rr=Math.max(size/2,40),pts=[];for(let i=0;i<=10;i++){const a=i*2*Math.PI*1.05/10;pts.push([c[0]+rr*Math.cos(a),c[1]+rr*Math.sin(a)])}
       addPath(E,smooth(pts),color,{fill:1});label(E,el.label||el.name,c[0],c[1],28,color);return E}
     const a=svgEl('g'),shape=svgEl('g',{transform:`translate(${f1(tx)} ${f1(ty)}) scale(${f1(sc*1000)/1000})`});E.g.appendChild(a);a.appendChild(shape);E.animNode=a;
+    if(t==='icon'&&typeof ICON_ANCHORS!=='undefined')for(const [name,p] of Object.entries(ICON_ANCHORS[el.name]||{}))E.anchors[name]=[tx+p[0]*sc,ty+p[1]*sc];
     specs.forEach(s=>addPath(E,s.d,s.c?colorOf(s.c):color,{parent:shape,scale:sc,tx,ty,fill:s.fill,w:4.2}));
-    if(el.label)label(E,el.label,c[0],c[1]+size/2+26,28,color);return E}
+    if(el.label){const str=String(el.label).slice(0,40),tw=textW(str,28),candidates=[[c[0],c[1]+size/2+26],[c[0],c[1]-size/2-26],[c[0]+size/2+tw/2+20,c[1]],[c[0]-size/2-tw/2-20,c[1]]],p=candidates.find(p=>labelFree([p[0]-tw/2,p[1]-15,p[0]+tw/2,p[1]+20],[],[]))||candidates[0];label(E,str,p[0],p[1],28,color)}return E}
   E.g.remove();return null}
 
 /* ---------- bounding boxes in board pixels, for the layout checker (src/layout.js, src/verify.js) ---------- */
@@ -333,8 +412,8 @@ const unionR=rs=>{rs=rs.filter(Boolean);return rs.length?[Math.min(...rs.map(r=>
 function measure(E){const el=E.src;if(!el||el.t==='highlight')return;
   const txt=E.parts.filter(p=>p.k==='t'),oth=E.parts.filter(p=>p.k!=='t'),tr=unionR(txt.map(p=>{const r=boardRect(p.node);if(!r)return r;const h=(r[3]-r[1])*.12;return[r[0],r[1]+h,r[2],r[3]-h]})),   // the font box is taller than the ink (same 12% as textRect)
    sr=unionR(oth.map(p=>boardRect(p.node)));
-  E.kind=el.t==='tag'?'line':el.t;E.scene=S.drawScene;E.bbox=el.t==='text'?tr:DS_KINDS.has(el.t)?unionR([sr,tr]):(sr||tr);E.labelBox=el.t==='text'||!sr||el.t==='box'||el.t==='circle'||el.t==='bubble'||el.t==='mascot'||DS_KINDS.has(el.t)?null:tr;   // a tag is checked like a line: its leader may cross the drawing it points into   // a data structure's labels belong to it   // a box or circle label is inside the shape
-  E.fontSize=txt.length?Math.min(...txt.map(p=>p.size||99)):0;
+  E.kind=el.t==='tag'?'line':el.t;E.scene=S.drawScene;E.bbox=el.t==='text'?tr:DS_KINDS.has(el.t)||E.figure?unionR([sr,tr]):(sr||tr);E.labelBox=el.t==='text'||!sr||el.t==='box'||el.t==='circle'||el.t==='bubble'||el.t==='mascot'||DS_KINDS.has(el.t)||E.figure?null:tr;   // a tag is checked like a line: its leader may cross the drawing it points into   // a data structure's labels belong to it   // a box or circle label is inside the shape
+  E.fontSize=txt.length?Math.min(...txt.map(p=>(p.size||99)*(E.scale||1))):0;
   if(E.bbox&&!S.els.includes(E))S.els.push(E)}
 
 /* a transparent rectangle over each finished element: click it to ask about that part of the board (src/quiz.js) */
@@ -347,13 +426,13 @@ function applyEl(E,p){const tot=totalW(E);let acc=0;
   for(const part of E.parts){const a=acc/tot,b=(acc+part.w)/tot;part.set(clamp((p-a)/((b-a)||1),0,1));acc+=part.w}
   for(const fn of E.fills)fn.setAttribute('fill-opacity',f1(.2*clamp((p-.55)/.45,0,1)*100)/100)}
 function penAtEl(E,p){const tot=totalW(E);let acc=0;
-  for(const part of E.parts){const a=acc/tot,b=(acc+part.w)/tot;if(p<=b||part===E.parts[E.parts.length-1]){const q=part.at(clamp((p-a)/((b-a)||1),0,1));return{pt:[q[0]+E.dx,q[1]+E.dy],color:part.color}}acc+=part.w}return null}
+  for(const part of E.parts){const a=acc/tot,b=(acc+part.w)/tot;if(p<=b||part===E.parts[E.parts.length-1]){const q=part.at(clamp((p-a)/((b-a)||1),0,1));return{pt:elPoint(E,q),color:part.color}}acc+=part.w}return null}
 function startAnim(E,anim){const cls={spin:'a-spin',bob:'a-bob',pulse:'a-pulse',flash:'a-flash',pop:'a-pop'}[anim];if(!cls)return;
   E.animNode.style.transformBox='view-box';E.animNode.style.transformOrigin=`${f1(E.center[0])}px ${f1(E.center[1])}px`;E.animNode.classList.add(cls)}
 function finishEl(E){applyEl(E,1);measure(E);addHit(E);if(S.kid&&!S.dry&&E.src&&/^(icon|path|mascot|bubble)$/.test(E.src.t)&&!E.anim)startAnim(E,'pop');   // kids: each picture lands with a little bounce
  E.flows.forEach(n=>n.classList.add('flow'));if(E.anim)startAnim(E,E.anim);if(E.id)S.ids.set(E.id,E)}
 /* hand-drawn ring around an existing element, like a teacher circling what matters */
-function ringEl(el){const T=S.ids.get(String(el.target));if(!T)return null;const b=T.g.getBBox();if(!b.width&&!b.height)return null;
+function ringEl(el){const a=refInfo(el.target),T=a&&a.E;if(!T)return null;const raw=a.part?refBounds(el.target):null,b=raw?{x:raw[0]-T.dx,y:raw[1]-T.dy,width:raw[2]-raw[0],height:raw[3]-raw[1]}:T.g.getBBox();if(!b.width&&!b.height)return null;
   const r=rng(hashStr(JSON.stringify(el))),cx=b.x+b.width/2+T.dx,cy=b.y+b.height/2+T.dy,rx=b.width/2*1.2+16,ry=b.height/2*1.2+14,a0=r()*6.28,pts=[];
   for(let i=0;i<=10;i++){const a=a0+i*2*Math.PI*1.07/10,k=1+(r()-.5)*.08;pts.push([cx+rx*k*Math.cos(a),cy+ry*k*Math.sin(a)])}
   const E=newEl({});E.center=[cx,cy];addPath(E,smooth(pts),colorOf(el.color||'orange'),{w:5});return E}
@@ -411,39 +490,48 @@ async function animateSecant(el,tok,instant){
   show(1);g.to=to;
 }
 async function drawEl(el,tok,instant,max){
+  if(!el||typeof el!=='object'){renderIssue('dropped',el,'invalid element');return}
+  const nodes=layer.childNodes.length;
+  try{return await drawElement(el,tok,instant,max)}catch(error){while(layer.childNodes.length>nodes)layer.lastChild.remove();renderIssue('dropped',el,error&&error.message||'invalid geometry')}
+}
+async function drawElement(el,tok,instant,max){
   if(tok!==S.token)return;
   if(el.t==='arrayState')return animateArray(el,tok,instant);
   if(el.t==='graphSecant')return animateSecant(el,tok,instant);
-  if(el.t==='animate'){const E=S.ids.get(String(el.target));if(E)startAnim(E,el.anim);return}
-  if(el.t==='zoom'){if(S.dry||instant||S.reduce)return;const T=el.target!=null&&S.ids.get(String(el.target));await camera(T&&T.bbox?unionR([T.bbox,T.labelBox]):null,clamp(+el.k||1.6,1,2.5),tok);return}
+  if(el.t==='animate'){const a=refInfo(el.target),E=a&&a.E;if(E){if(a.part&&E.partNodes[a.part])for(const n of E.partNodes[a.part])startAnim({...E,animNode:n},el.anim);else startAnim(E,el.anim)}else renderIssue('dropped',el,'unknown animation target');return}
+  if(el.t==='zoom'){if(S.dry||instant||S.reduce)return;const box=el.target!=null&&refBounds(el.target);await camera(box||null,clamp(+el.k||1.6,1,2.5),tok);return}
   // move (manim's Transform/MoveTo): slide an element already on the board to a new centre, eased. A dry run only updates the board map.
-  if(el.t==='move'){const E=S.ids.get(String(el.target)),to=px(el.to,null);if(!E||!to||!E.center)return;
+  if(el.t==='move'){const target=refInfo(el.target),E=target&&target.E,to=refPt(el.to,null);if(!E||!to||!E.center)return;
     const a=[E.dx||0,E.dy||0],b=[to[0]-E.center[0],to[1]-E.center[1]],ddx=b[0]-a[0],ddy=b[1]-a[1];
     items=items.map(i=>i.E!==E?i:i.box?{...i,box:shift(i.box,ddx,ddy)}:i.pts?{...i,pts:i.pts.map(p=>[p[0]+ddx,p[1]+ddy])}:i);
     if(S.dry)return;
     const set=p=>E.o.setAttribute('transform','translate('+f1(a[0]+ddx*p)+' '+f1(a[1]+ddy*p)+')');
     if(!instant&&!S.reduce&&!await tween(clamp(+el.ms||1500,600,4000),u=>set(u<.5?2*u*u:1-2*(1-u)**2),tok))return;
-    E.dx=b[0];E.dy=b[1];set(1);measure(E);return}
-  if(el.t==='erase'){const k=String(el.target),E=S.ids.get(k);if(!E)return;S.ids.delete(k);   // wipe it away
+    E.dx=b[0];E.dy=b[1];set(1);measure(E);await refreshLinks(E,tok);return}
+  if(el.t==='erase'){const a=refInfo(el.target),E=a&&a.E;if(!E){renderIssue('dropped',el,'unknown erase target');return}
+    if(a.part){if(S.dry)return;const nodes=E.partNodes[a.part]||[];nodes.forEach(n=>n.remove());E.parts=E.parts.filter(p=>!nodes.includes(p.node));delete E.anchors[a.part];delete E.partBounds[a.part];delete E.partNodes[a.part];measure(E);return}
+       // wipe it away
     if(!instant)await tween(450,p=>{E.g.style.opacity=1-p},tok);wipe(E);return}
+  if((el.t==='tag'||el.t==='bubble')&&typeof el.to==='string'&&!refPt(el.to)){renderIssue('dropped',el,'unknown target');return}
   await fontsReady();await fontsFor(el);if(tok!==S.token)return;
   if(el.t==='icon'&&el.name&&!ICONS[String(el.name)]&&typeof pickIcon==='function')await pickIcon(el);
   if(tok!==S.token)return;
   replaceRedrawn(el);   // unknown icon name: the decider picks the nearest real one
-  const E=el.t==='highlight'?ringEl(el):buildEl(el);if(!E)return;E.src=el;
-  if(el.t==='highlight'&&el.pulse){const T=S.ids.get(String(el.target));if(T&&!instant)startAnim(T,'flash')}   // signaling: the thing being talked about also pulses once
+  const E=el.t==='highlight'?ringEl(el):buildEl(el);if(!E){renderIssue('dropped',el,'unsupported or empty element');return}E.src=el;
+  if(el.t==='highlight'&&el.pulse){const a=refInfo(el.target),T=a&&a.E;if(T&&!instant)startAnim(T,'flash')}   // signaling: the thing being talked about also pulses once
   if(el.t!=='highlight'&&el.t!=='arrow'&&el.t!=='line'&&el.t!=='tag'){settle(E,el);if(E.drop){E.o.remove();return}}
-  if(instant||S.reduce){finishEl(E);return}   // reduced motion: no pen, no stroke animation
-  let ms=clamp(totalW(E)/.45,850,3400);if(max)ms=Math.min(ms,Math.max(850,max));
+  if(instant||S.reduce){finishEl(E);if(E.id)await refreshLinks(E,tok);return}   // reduced motion: no pen, no stroke animation
+  // max = the voice's time until the next element (a clip's duration, as in HyperFrames/manim run_time): the pen fills it, faster when short, up to 2x slower when long, so it never finishes early and sits idle
+  let ms=clamp(totalW(E)/.45,850,3400);if(max)ms=clamp(max,850,Math.min(ms*2,6000));
   penShow();
   const ok=await tween(ms,p=>{applyEl(E,p);const q=penAtEl(E,p);if(q)penMove(q.pt,q.color)},tok);
-  if(ok){penHide();finishEl(E)}}
+  if(ok){penHide();finishEl(E);if(E.id)await refreshLinks(E,tok)}}
 
 /* Models "move" a thing by drawing it again in a later scene instead of erasing it first ("wire loop" twice, side by side).
  * A redraw with the same id, or the only earlier thing of the same kind with the same label, replaces the old one.
  * ponytail: "add a second electron" with the same label in a later scene is read as a move when only one existed; rare in practice. */
 const dupKey=e=>e&&(e.t==='box'||e.t==='circle'||e.t==='icon'||e.t==='path'||e.t==='mascot')&&(e.label||e.t==='mascot')?e.t+'|'+String(e.label||'').trim().toLowerCase():null;
-function replaceRedrawn(el){if(el.id!=null){const o=S.ids.get(String(el.id));if(o&&o.scene!==S.drawScene){wipe(o);return}}
+function replaceRedrawn(el){if(el.id!=null){const o=S.ids.get(String(el.id));if(o){wipe(o,true);return}}
   const k=dupKey(el);if(!k)return;const old=S.els.filter(E=>E.scene!==S.drawScene&&dupKey(E.src)===k);if(old.length===1)wipe(old[0])}
 
 /* camera (Ken Burns / manim's camera frame): ease the board's viewBox in on a box, or back out to the whole board (box null or k 1).

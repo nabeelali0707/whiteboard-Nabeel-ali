@@ -8,7 +8,7 @@
 const Layout=(function(){
   const CONFIG={W:960,H:560,margin:6,minFont:20,minGap:40,minOverlap:60,throughMin:2};
   const isDS=k=>k==='mascot'||k==='bubble'||k==='array'||k==='list'||k==='tree'||k==='stack'||k==='queue'||k==='net'||k==='code';   // their boxes are not containers
-  const isLine=k=>k==='arrow'||k==='line',isShape=k=>k==='box'||k==='circle'||k==='icon'||k==='path'||k==='graph';
+  const isLine=k=>k==='arrow'||k==='line',isShape=k=>k==='box'||k==='circle'||k==='icon'||k==='path'||k==='graph'||['group','ellipse','poly','diamond','cylinder','cloud','star','angle','brace','numberline','bars','pie','table','timeline','grid'].includes(k);
   const area=r=>Math.max(0,r[2]-r[0])*Math.max(0,r[3]-r[1]);
   const cx=r=>(r[0]+r[2])/2,cy=r=>(r[1]+r[3])/2;
   const inter=(a,b)=>[Math.max(a[0],b[0]),Math.max(a[1],b[1]),Math.min(a[2],b[2]),Math.min(a[3],b[3])];
@@ -97,6 +97,46 @@ const Layout=(function(){
     const tops=els.filter(e=>e.title&&e.bbox).map(e=>e.bbox[3]),stage=[48,tops.length?Math.max(...tops)+28:40,C.W-48,C.H-36];
     const s=Math.min((stage[2]-stage[0])*.82/Math.max(u[2]-u[0],1),(stage[3]-stage[1])*.82/Math.max(u[3]-u[1],1),C.maxZoom||1.6);
     return s<(C.minZoom||1.25)?null:{s:Math.round(s*100)/100,from:[cx(u),cy(u)],to:[cx(stage),cy(stage)]}}
-  return{CONFIG,checkScene,nudgeScene,separate,frameScene}})();
+
+  const LAYOUTS=new Set(['free','row','column','compare','cycle','hero']);
+  const SLOTS={title:[.7,.15,11.3,1.35],left:[.7,1.6,4.1,6.3],center:[4.3,1.6,7.7,6.3],right:[7.9,1.6,11.3,6.3],full:[.7,1.6,11.3,6.3]};
+  for(const [r,y] of [['t',1.6],['b',4.05]])for(const [c,x] of [['l',.7],['c',4.3],['r',7.9]])SLOTS[r+c]=[x,y,x+3.4,y+2.25];
+  const COMMANDS=new Set(['arrow','line','highlight','erase','animate','zoom','move','arrayState','graphSecant']);
+  const annotation=e=>COMMANDS.has(e.t)||e.t==='tag'||e.t==='bubble';
+  function arrange(draw,layout='free'){
+    const eligible=draw.filter(e=>!Array.isArray(e.at)&&!e.at&&!annotation(e));
+    const rects=new Map(),n=eligible.length;
+    eligible.forEach((e,i)=>{
+      let r;
+      if(layout==='row'){const cols=Math.min(n,4),rows=Math.ceil(n/4),row=Math.floor(i/4),count=Math.min(cols,n-row*4),w=10.6/count,h=4.7/rows;r=[.7+i%4*w,1.6+row*h,.7+(i%4+1)*w,1.6+(row+1)*h]}
+      if(layout==='column'){const h=4.7/n;r=[.7,1.6+i*h,11.3,1.6+(i+1)*h]}
+      if(layout==='compare'){const side=e.side==='b'?'b':'a',col=eligible.filter(x=>(x.side==='b'?'b':'a')===side),j=col.indexOf(e),h=4.7/col.length,x=side==='b'?6.2:.7;r=[x,1.6+j*h,x+5.1,1.6+(j+1)*h]}
+      if(layout==='cycle'){const a=-Math.PI/2+i*2*Math.PI/n,x=6+3.5*Math.cos(a),y=3.95+1.55*Math.sin(a),w=Math.min(2.4,12/Math.max(n,1));r=[x-w/2,y-.8,x+w/2,y+.8]}
+      if(layout==='hero')r=i===0?[.7,1.6,7.5,6.3]:[8,1.6+(i-1)*4.7/Math.max(n-1,1),11.3,1.6+i*4.7/Math.max(n-1,1)];
+      if(r)rects.set(e,r);
+    });
+    const tags=layout==='hero'?draw.filter(e=>e.t==='tag'&&!e.at):[];
+    return draw.map(e=>{
+      if(Array.isArray(e.at))return e;
+      const tag=tags.indexOf(e),r=SLOTS[e.at]||rects.get(e)||(tag>=0?[8,1.6+tag*4.7/tags.length,11.3,1.6+(tag+1)*4.7/tags.length]:null);
+      if(!r)return e;
+      const w=r[2]-r[0]-.2,h=r[3]-r[1]-.2,out={...e,at:[(r[0]+r[2])/2,(r[1]+r[3])/2],slotBounds:r.slice()};
+      const cap=(k,v)=>{out[k]=Number.isFinite(+e[k])?Math.min(+e[k],v):v};
+      if(e.t!=='text'&&e.t!=='tag'){cap('size',Math.max(.3,Math.min(w,h-(e.label?.4:0))));if(e.w!==undefined||e.t==='box'||e.t==='graph')cap('w',w);if(e.h!==undefined||e.t==='box'||e.t==='graph')cap('h',h);if(e.r!==undefined||e.t==='circle')cap('r',Math.min(w,h)/2)}
+      return out;
+    });
+  }
+  const refRoot=v=>typeof v==='string'?v.split(/[.@]/)[0]:null;
+  function crowding(prefix,draw,limit=8){
+    const active=new Map();let seq=0;
+    const apply=e=>{if(e.t==='erase'){active.delete(refRoot(e.target));return}if(annotation(e))return;active.set(e.id==null?'#'+seq++:String(e.id),e)};
+    prefix.forEach(apply);const before=new Map(active);draw.forEach(apply);if(active.size<=limit)return null;
+    const created=new Set(draw.filter(e=>!annotation(e)&&e.id!=null).map(e=>String(e.id))),needed=new Set();
+    function visit(id){if(!id||needed.has(id)||created.has(id)||!before.has(id))return;needed.add(id);const e=before.get(id);[e.from,e.to,e.target].forEach(v=>visit(refRoot(v)))}
+    draw.forEach(e=>[e.from,e.to,e.target].forEach(v=>visit(refRoot(v))));
+    const retained=prefix.filter(e=>needed.has(String(e.id))&&before.get(String(e.id))===e||['move','arrayState','graphSecant','animate'].includes(e.t)&&needed.has(refRoot(e.target)));
+    return retained.concat(draw);
+  }
+  return{CONFIG,checkScene,nudgeScene,separate,frameScene,LAYOUTS,SLOTS,arrange,crowding,annotation}})();
 const checkScene=Layout.checkScene;
 if(typeof module!=='undefined')module.exports=Layout;

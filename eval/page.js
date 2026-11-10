@@ -6,8 +6,9 @@ async function drawScene(i) {
   const sc = S.scenes[i];
   await rebuildBefore(i);   // clears, and redraws the clear:false chain this scene builds on
   S.drawScene = i;
+  const before={...(S.renderStats||{})};
   for (const el of sc.draw) await drawEl(el, S.token, true);
-  return layoutIssues(i);
+  const r=layoutIssues(i);r.stats=Object.fromEntries(Object.entries(S.renderStats||{}).map(([k,v])=>[k,v-(before[k]||0)]));return r;
 }
 async function checkLesson(scenes, opt = {}) {
   S.scenes = scenes; S.idx = -1;
@@ -25,10 +26,11 @@ async function checkLesson(scenes, opt = {}) {
     if (sig(r.issues).length && !opt.noRepair && S.llm !== 'demo') {   // tier 2, at most one try per scene
       sc.repaired = false;
       await repairScene(i, r.issues, r.cur, r.earlier);
-      if (sc.layout && sc.layout.repairedBy) r = await drawScene(i);
+      if (sc.lcheck && sc.lcheck.repairedBy) r = await drawScene(i);
     }
     rec.after = sig(r.issues).length; rec.afterAll = r.issues.length;
     rec.issues = r.issues.map(x => fmtIssue(x, r.cur, r.earlier));
+    rec.counts=LessonMetrics.counts(r.cur.concat(r.earlier),r.issues,r.stats);
     per.push(rec);
   }
   return per;
@@ -37,7 +39,7 @@ window.__evalLesson = async (lesson, opt) => {   // offline: re-check a saved le
   S.plan = lesson.plan || null; S.title = lesson.title; S.lang = lesson.lang || 'en';
   const scenes = lesson.scenes.map((o, i) => normScene(o, i === 0));
   const per = await checkLesson(scenes, {...opt, noRepair: true});
-  return {topic: lesson.topic, scenes: scenes.length, per, pass: per.every(p => p.after === 0)};
+  return {topic: lesson.topic, scenes: scenes.length, diversity:LessonMetrics.diversity(scenes), per, pass: per.every(p => p.after === 0)};
 };
 window.__evalTopic = async (q, opt = {}) => {
   try { return await evalTopic(q, opt) } catch (e) { return {topic: q, error: JSON.stringify(e && e.message ? e.message : e), pass: false} }
@@ -67,14 +69,14 @@ async function evalTopic(q, opt) {
   res.parseFailures = bad.length; res.badLines = bad.map(l => l.slice(0, 400));
   S.plan = plan; S.title = title; S.lang = lang;
   const scenes = raw.map((o, i) => normScene(o, i === 0));
-  res.scenes = scenes.length;
+  res.scenes = scenes.length; res.diversity=LessonMetrics.diversity(scenes);
   const per = await checkLesson(scenes, opt);
   res.per = per;
   res.issuesBefore = per.reduce((n, p) => n + p.before, 0); res.issuesAfterTier1 = per.reduce((n, p) => n + p.afterTier1, 0); res.issuesAfter = per.reduce((n, p) => n + p.after, 0);
-  res.tier2Used = scenes.filter(s => s.layout && s.layout.repairedBy != null).length;
+  res.tier2Used = scenes.filter(s => s.lcheck && s.lcheck.repairedBy != null).length;
   res.pass = res.issuesAfter === 0;
   res.decisions = (window.__decisions || []).slice();
   res.fixture = {topic: q, title, lang, plan, provider: S.llm, generatedAt: res.at,
-    scenes: scenes.map(({say, clear, draw, pause, beat}) => ({say, clear, draw, pause, beat}))};
+    scenes: scenes.map(({say, clear, draw, pause, beat,layout,placed}) => ({say, clear, draw, pause, beat,...(layout?{layout}:{}),...(placed?{placed}:{})}))};
   return res;
 }

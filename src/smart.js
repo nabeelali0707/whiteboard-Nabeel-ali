@@ -102,9 +102,9 @@ async function gateScene(i,sc){
 const REGEN_SPEC='You rewrite ONE scene of a whiteboard lesson. Reply with ONLY one JSON line {"say":"...","clear":true|false,"draw":[...]} in the same format as the scene you are given. Fix the problems listed, keep the same idea and the same "clear" value, one idea only, 1 to 4 elements, and use the lesson\'s key terms exactly. Do not mention layout.';
 async function regenScene(i,sc,why){const sample=await getSample();if(!sample)return;let text='';
   await sample(REGEN_SPEC+'\n\nPROBLEMS: '+why.join('; ')+'\nLESSON: '+(S.title||'')+(S.plan?'\nKEY TERMS: '+S.plan.terms.join(', '):'')+'\nPREVIOUS NARRATION: '+S.scenes.slice(Math.max(0,i-2),i).map(s=>s.say).join(' ')+'\nSCENE:\n'+JSON.stringify({say:sc.say,clear:sc.clear,draw:sc.draw}),{modelTier:'quick',cache:false,onText:r=>{text=r.text}});
-  for(const o of makeExtractor()(text))if(o&&typeof o.say==='string'&&o.say.trim()&&Array.isArray(o.draw)){const n=normScene({...o,beat:sc.beat},false);
+  for(const o of makeExtractor()(text))if(o&&typeof o.say==='string'&&o.say.trim()&&Array.isArray(o.draw)){const n=normScene({...o,layout:sc.layout,beat:sc.beat},false);
     n.draw=n.draw.filter(drawable);if(n.draw.length<Math.min(sc.draw.filter(drawable).length,2)){console.info('[gate] scene '+(i+1)+' rewrite dropped: it draws less than the original');return}   // a rewrite never leaves the board emptier
     if(S.scenes[i]===sc){sc.say=n.say;sc.draw=n.draw;sc.checked=false;sc.framed=false;sc.repaired=false;sc.regen=true}return}}
 // the rewrite prompt is short, so it sometimes invents fields ("path" with "pts"); keep only elements the engine can draw
-const DRAWABLE=new Set(['text','box','circle','arrow','line','icon','path','graph','graphSecant','wave','move','zoom','array','arrayState','list','tree','stack','queue','net','code','tag','bubble','mascot','highlight','animate','erase']);
+const DRAWABLE=new Set(['text','box','circle','arrow','line','icon','path','graph','graphSecant','wave','move','zoom','array','arrayState','list','tree','stack','queue','net','code','tag','bubble','mascot','highlight','animate','erase',...Figures.kinds]);
 const drawable=e=>e&&DRAWABLE.has(e.t)&&!(e.t==='path'&&!e.d)&&!(e.t==='icon'&&!e.name)&&!((e.t==='text'||e.t==='tag'||e.t==='bubble')&&!e.text&&!e.label);

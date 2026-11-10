@@ -1,6 +1,6 @@
 // Evaluation harness. Starts the local server and a headless Chromium browser (Edge or Chrome, via the DevTools protocol, no dependencies),
 // runs every topic through the real pipeline in the real page, and writes eval/results/<time>.json.
-//   node eval/run.js                 live: 10 topics, saves the generated lessons to test/fixtures/
+//   node eval/run.js                 live: 30 topics, saves the generated lessons to test/fixtures/
 //   node eval/run.js --fixtures      offline: re-check test/fixtures/*.json (no model calls), exits 1 if fewer than 90% pass
 //   node eval/run.js --topics a,b    only these topics        --no-repair  skip tier 2        --no-plan  skip the plan stage
 //   --age kid       learner profile (kid / teen / adult) for the scene prompt
@@ -33,9 +33,16 @@ async function main() {
       return r.result.result.value };
     await send('Page.enable'); await send('Runtime.enable');
     await send('Page.navigate', {url: `http://127.0.0.1:${PORT}/`}); await sleep(2500);
-    await run('typeof layoutIssues'); await run(fs.readFileSync(path.join(__dirname, 'page.js'), 'utf8'));
+    await run('typeof layoutIssues'); await run(fs.readFileSync(path.join(__dirname,'metrics.js'),'utf8')); await run(fs.readFileSync(path.join(__dirname, 'page.js'), 'utf8'));
     await run('document.fonts.ready.then(()=>fontsReady()).then(()=>1)');
     const results = [], fx = path.join(ROOT, 'test', 'fixtures');
+    if (flag('snapshots') || flag('write-snapshots')) {
+      await run(fs.readFileSync(path.join(ROOT,'scripts','sample-snapshots.js'),'utf8'));
+      const actual=await run('sampleSnapshots()'), file=path.join(ROOT,'test','sample-snapshots.json');
+      if(flag('write-snapshots'))fs.writeFileSync(file,JSON.stringify(actual,null,2)+'\n');
+      else {const expected=JSON.parse(fs.readFileSync(file,'utf8')),changed=[];for(const name of Object.keys(actual))actual[name].forEach((hash,i)=>{if(hash!==expected[name]?.[i])changed.push(name+' scene '+(i+1))});if(changed.length)throw new Error('Sample DOM snapshots changed: '+changed.join(', '));}
+      console.log('PASS canonical DOM snapshots for all three samples');done();process.exit(0);
+    }
     if (flag('fixtures')) {
       for (const f of fs.readdirSync(fx).filter(f => f.endsWith('.json'))) {
         const lesson = JSON.parse(fs.readFileSync(path.join(fx, f), 'utf8'));

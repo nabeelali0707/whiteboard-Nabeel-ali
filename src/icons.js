@@ -110,4 +110,9 @@ function MASCOT(mood){const face={happy:'M38 54 Q50 66 62 54',wow:circ(50,58,6),
     {d:circ(39,40,9)+' '+circ(61,40,9)+' M48 40 H52',c:'blue'},{d:circ(39,41,2.5)+' '+circ(61,41,2.5),c:'ink'},
     {d:mood==='wow'?'M31 26 Q38 20 45 26 M55 26 Q62 20 69 26':'M32 28 Q38 25 45 28 M55 28 Q62 25 68 28',c:'ink'},{d:face,c:'red'},
     {d:'M38 16 Q44 4 50 14 Q56 4 62 16',c:'ink'},...(mood==='think'?[{d:'M70 76 Q76 66 66 60',c:'purple'}]:[])]}
-const ICON_NAMES=Object.keys(ICONS).join(', ');
+const ICON_ANCHORS={
+  cell:{nucleus:[40,44],membrane:[92,50]},battery:{positive:[68,50],negative:[28,50]},
+  bulb:{filament:[50,54],base:[50,84]},atom:{nucleus:[50,50]},gear:{axle:[50,50]},
+  plant:{stem:[50,76],leftLeaf:[33,48],rightLeaf:[65,34],roots:[50,94]},leaf:{vein:[50,50]}
+};
+const ICON_NAMES=Object.keys(ICONS).map(name=>name+(ICON_ANCHORS[name]?'('+Object.keys(ICON_ANCHORS[name]).join(',')+')':'')).join(', ');

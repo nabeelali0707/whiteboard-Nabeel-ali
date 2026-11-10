@@ -14,7 +14,13 @@ function fontFace(family){if(!fontCache.has(family))fontCache.set(family,(async(
     out.push(m.replace(/url\([^)]+\)/,'url(data:font/woff2;base64,'+b64(await(await fetch(url)).arrayBuffer())+')'))}
   return out.join('\n')})().catch(()=>''));
   return fontCache.get(family)}
-async function boardSvg(opt={}){const c=board.cloneNode(true);c.querySelectorAll('.hit,#dbg').forEach(n=>n.remove());if(!opt.pen)c.querySelectorAll('#pen').forEach(n=>n.remove());
+async function boardSvg(opt={}){const c=board.cloneNode(true);
+  // Standalone SVG images cannot inherit page keyframes; freeze each animation at its current frame.
+  const live=board.querySelectorAll('*'),copy=c.querySelectorAll('*');
+  live.forEach((n,i)=>{if(!n.classList.contains('flow')&&!Array.from(n.classList).some(k=>k.startsWith('a-')))return;
+    const s=getComputedStyle(n);for(const key of['transform','transform-origin','transform-box','opacity','stroke-dashoffset'])copy[i].style.setProperty(key,s.getPropertyValue(key));
+    copy[i].style.animation='none'});
+  c.querySelectorAll('.hit,#dbg').forEach(n=>n.remove());if(!opt.pen)c.querySelectorAll('#pen').forEach(n=>n.remove());
   c.removeAttribute('id');c.setAttribute('xmlns',NS);c.setAttribute('width',W);c.setAttribute('height',H);
   const fams=new Set(['Caveat']);for(const t of c.querySelectorAll('text')){const f=FONT_LOAD[scriptOf(t.textContent)];if(f)fams.add(f)}
   const style=svgEl('style');style.textContent=(await Promise.all([...fams].map(fontFace))).join('\n');
