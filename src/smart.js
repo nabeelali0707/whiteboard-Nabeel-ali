@@ -100,11 +100,25 @@ async function gateScene(i,sc){
   sc.gate={why};if(!why.length)return;
   console.info('[gate] scene '+(i+1)+' regenerated: '+why.join('; '));await regenScene(i,sc,why)}
 const REGEN_SPEC='You rewrite ONE scene of a whiteboard lesson. Reply with ONLY one JSON line {"say":"...","clear":true|false,"draw":[...]} in the same format as the scene you are given. Fix the problems listed, keep the same idea and the same "clear" value, one idea only, 1 to 4 elements, and use the lesson\'s key terms exactly. Do not mention layout.';
-async function regenScene(i,sc,why){const sample=await getSample();if(!sample)return;let text='';
+async function regenScene(i,sc,why){if(sc.regenBusy)return;sc.regenBusy=true;try{await regenSceneOnce(i,sc,why)}finally{sc.regenBusy=false}}
+async function regenSceneOnce(i,sc,why){const sample=await getSample();if(!sample)return;let text='';
   await sample(REGEN_SPEC+'\n\nPROBLEMS: '+why.join('; ')+'\nLESSON: '+(S.title||'')+(S.plan?'\nKEY TERMS: '+S.plan.terms.join(', '):'')+'\nPREVIOUS NARRATION: '+S.scenes.slice(Math.max(0,i-2),i).map(s=>s.say).join(' ')+'\nSCENE:\n'+JSON.stringify({say:sc.say,clear:sc.clear,draw:sc.draw}),{modelTier:'quick',cache:false,onText:r=>{text=r.text}});
   for(const o of makeExtractor()(text))if(o&&typeof o.say==='string'&&o.say.trim()&&Array.isArray(o.draw)){const n=normScene({...o,layout:sc.layout,beat:sc.beat},false);
     n.draw=n.draw.filter(drawable);if(n.draw.length<Math.min(sc.draw.filter(drawable).length,2)){console.info('[gate] scene '+(i+1)+' rewrite dropped: it draws less than the original');return}   // a rewrite never leaves the board emptier
-    if(S.scenes[i]===sc){sc.say=n.say;sc.draw=n.draw;sc.checked=false;sc.framed=false;sc.repaired=false;sc.regen=true}return}}
+    if(S.scenes[i]===sc){sc.say=n.say;sc.draw=n.draw;sc.checked=false;sc.framed=false;sc.repaired=false;sc.regen=true;lintScene(i,{regen:false})}return}}
 // the rewrite prompt is short, so it sometimes invents fields ("path" with "pts"); keep only elements the engine can draw
 const DRAWABLE=new Set(['text','box','circle','arrow','line','icon','path','graph','graphSecant','wave','move','zoom','array','arrayState','list','tree','stack','queue','net','code','tag','bubble','mascot','highlight','animate','erase',...Figures.kinds]);
 const drawable=e=>e&&DRAWABLE.has(e.t)&&!(e.t==='path'&&!e.d)&&!(e.t==='icon'&&!e.name)&&!((e.t==='text'||e.t==='tag'||e.t==='bubble')&&!e.text&&!e.label);
+
+/* ---------- scene lint (src/lint.js): every scene is checked as it streams in, before it is drawn ----------
+ * Cheap repairs are made on the spot (ids renamed, connectors moved after their figures). Elements that cannot be repaired are removed so the
+ * rest of the scene still plays; then THAT scene alone is rewritten once by the model (regenScene) and the rewrite is linted too. Lessons from
+ * the library and the built-in samples are never touched. */
+function lintScene(i,{regen=true}={}){const sc=S.scenes[i];if(!sc)return null;
+  const prefix=chainBefore(i).flatMap(j=>S.scenes[j].draw),r=Lint.lintScene(sc,Lint.knownAfter(prefix)),errs=Lint.errors(r);
+  sc.draw=r.draw;sc.lint={errors:errs.length,warnings:r.issues.length-errs.length,removed:r.removed.length,moved:r.moved,renamed:r.renamed,issues:r.issues.map(x=>x.code+(x.index>=0?'@'+(x.index+1):''))};
+  S.renderStats.lintErrors=(S.renderStats.lintErrors||0)+errs.length;
+  if(r.issues.length)console.info('[lint] scene '+(i+1)+': '+sc.lint.issues.join(', ')+(r.moved?' (moved '+r.moved+')':'')+(r.renamed?' (renamed '+r.renamed+' ids)':''));
+  if(regen&&errs.length&&!S.curated&&S.llm!=='demo'&&!sc.regen){
+    sc.lintRegen=regenScene(i,sc,['the scene has errors that were removed: '+Lint.describe(r).join('; ')+'. Rewrite it so every element is valid and every arrow, tag or highlight points at a figure drawn earlier in this scene or already on the board']).catch(()=>{})}
+  return r}

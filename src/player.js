@@ -38,14 +38,19 @@ function sceneTip(i){const sc=S.scenes[i],pl=S.plan,n=pl&&pl.beats?pl.beats.leng
  * hold and the pause) until it has played once, then measured. Seconds at 1x; shown at the current speed. */
 const sceneSecs=sc=>sc.dur||sc.say.length/15+1+sc.pause;
 const clock=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0');
-function metaText(){if(!S.scenes.length)return'';const i=Math.max(0,S.idx),more=S.streaming?'+':'';
-  const before=S.scenes.slice(0,i).reduce((t,sc)=>t+sceneSecs(sc),0),cur=S.sp&&S.idx>=0?Math.min(S.sp.elapsed*S.speed,sceneSecs(S.scenes[i])):0,total=S.scenes.reduce((t,sc)=>t+sceneSecs(sc),0);
+function clockNow(){const i=Math.max(0,S.idx),before=S.scenes.slice(0,i).reduce((t,sc)=>t+sceneSecs(sc),0),
+    cur=S.sp&&S.idx>=0?Math.min(S.sp.elapsed*S.speed,sceneSecs(S.scenes[i])):S.seekPos&&S.seekPos.scene===i&&!S.playing?S.seekPos.local:0,total=S.scenes.reduce((t,sc)=>t+sceneSecs(sc),0);
+  return{i,before,cur,total}}
+function metaText(){if(!S.scenes.length)return'';const{i,before,cur,total}=clockNow(),more=S.streaming?'+':'';
   return'Scene '+(i+1)+' of '+S.scenes.length+more+' · '+clock((before+cur)/S.speed)+' / '+clock(total/S.speed)+more}
+/* the scrubber: 0..1000 over the whole lesson. Dragging seeks (seekTo); while playing it follows the clock. */
+let scrubbing=false;
+function syncSeek(){const r=$('seek');if(!r)return;r.disabled=!S.scenes.length;if(scrubbing||!S.scenes.length)return;const{before,cur,total}=clockNow();r.value=total>0?Math.round((before+cur)/total*1000):0}
 function renderTimeline(){const tl=$('timeline');tl.replaceChildren();
   S.scenes.forEach((sc,i)=>{const b=document.createElement('button');b.type='button';b.className='seg'+(i===S.idx?' cur':i<S.idx?' past':'')+(sc.inserted?' ins':'');b.style.flexGrow=sceneSecs(sc).toFixed(1);   // segment width = scene length
     b.title=sceneTip(i);b.setAttribute('aria-label','Go to scene '+(i+1)+(S.plan?': '+sceneTip(i).replace(/^[^:]*: /,''):''));if(i===S.idx)b.setAttribute('aria-current','step');b.onclick=()=>jumpTo(i);tl.appendChild(b)});
   if(S.streaming||S.ins){const p=document.createElement('span');p.className='seg pending';p.style.flexGrow='3';tl.appendChild(p)}
-  $('meta').textContent=S.metaShown=metaText();
+  $('meta').textContent=S.metaShown=metaText();syncSeek();
   $('follow').hidden=!S.scenes.length;updateButtons()}
 function updateButtons(){const has=S.scenes.length>0;$('prev').disabled=!has||S.idx<=0;$('next').disabled=!has||S.idx>=S.scenes.length-1;$('replay').disabled=!has;$('play').disabled=!has;
   const busy=S.fBusy;$('fq').disabled=busy;$('fgo').disabled=busy;document.querySelectorAll('[data-f]').forEach(b=>b.disabled=busy);
@@ -102,14 +107,10 @@ function startClock(sp,tok){let last=null;
   function step(t){if(tok!==S.token||sp.stop)return;if(last==null)last=t;const dt=(t-last)/1000;last=t;
     if(!S.paused&&(sp.timer||sp.started))sp.elapsed+=dt;
     if(sp.audio&&sp.started&&!sp.timer){sp.char=audioChar(sp);sp.charAt=sp.elapsed}
-    const pos=spPos(sp);highlight(pos);const mt=metaText();if(mt!==S.metaShown)$('meta').textContent=S.metaShown=mt;
+    const pos=spPos(sp);highlight(pos);const mt=metaText();if(mt!==S.metaShown){$('meta').textContent=S.metaShown=mt;syncSeek()}
     $('timeline').style.setProperty('--progress',Math.min(100,Math.floor(pos/sp.len*100))+'%');requestAnimationFrame(step)}
   requestAnimationFrame(step)}
-function computeCues(sc){const say=sc.say.toLowerCase(),n=sc.draw.length,cues=[];
-  sc.draw.forEach((e,i)=>{let c=-1;if(typeof e.cue==='string'&&e.cue.trim())c=say.indexOf(e.cue.trim().toLowerCase());
-    if(c<0)c=Math.floor(i/Math.max(1,n)*sc.say.length*.85);cues.push(c)});   // uncued: spread over most of the narration, not bunched at the start
-  for(let i=0;i<n;i++){if(i===0)cues[i]=Math.min(cues[i],12);else cues[i]=Math.max(cues[i],cues[i-1])}
-  return cues.map((c,i)=>i===0?0:Math.max(0,c-8))}
+const computeCues=sc=>Timeline.cues(sc);   // src/timeline.js: the same cue times drive playback, seeking and the offline critic
 
 /* How long a drawing may take: until the voice reaches the next element's cue (khan-explainer: the voice sets the timing, so the pen
  * never runs ahead of or behind the words). Exact with per-character timestamps (ElevenLabs); otherwise the voice's measured pace. */
@@ -122,6 +123,7 @@ async function playScene(i,tok){const sc=S.scenes[i];S.idx=i;S.sp=null;$('timeli
   if(sc.clear)await clearBoard(tok);else if(S.boardIdx!==prevTrack(i))await rebuildBefore(i,tok);
   if(tok!==S.token)return;
   if(typeof waitGate==='function'){startGate(i+1);await waitGate(i);if(tok!==S.token)return}   // scene gate: checked ahead, waits at most 0.4 s
+  if(sc.lintRegen){await Promise.race([sc.lintRegen,sleepRaw(1500)]);if(tok!==S.token)return}   // a scene being rewritten after lint gets a moment, never a stall
   await preflight(i,tok);if(tok!==S.token)return;S.drawScene=i;   // clear:true scenes are test-drawn invisibly and corrected first
   const sp=startSpeech(sc.say,tok);S.sp=sp;startClock(sp,tok);const cues=computeCues(sc);
   if(!S.muted&&S.tts!=='browser')for(const nx of S.scenes.slice(i+1,i+3))fetchTTS(nx.say).catch(()=>{});   // prefetch two ahead: no gap between scenes
@@ -153,6 +155,23 @@ function resume(){autoPaused=false;S.paused=false;try{speechSynthesis.resume()}c
 function autoPause(){if(S.playing&&!S.paused){autoPaused=true;pause()}}
 addEventListener('blur',autoPause);document.addEventListener('visibilitychange',()=>{if(document.hidden)autoPause()});
 addEventListener('focus',()=>{if(autoPaused)resume()});
+
+/* ---------- seeking: the board at any instant (src/timeline.js) ----------
+ * Shows exactly what the lesson looks like at second t (at 1x), paused: earlier scenes of the chain redrawn, this scene's finished drawings
+ * in place, the drawing in progress part-drawn with the pen on it, the caption at the word being spoken. Play then restarts that scene
+ * (a voice cannot start mid-sentence). Newer seeks cancel older ones through the same token as everything else. */
+let seekSerial=0;
+function timelineNow(){return Timeline.build(S.scenes)}
+async function seekTo(t,opt={}){if(!S.scenes.length)return null;const tl=timelineNow(),pos=Timeline.at(tl,t);if(!pos)return null;
+  const my=++seekSerial;stopAll();S.paused=true;const tok=S.token,i=pos.scene,sc=S.scenes[i];
+  await fontsReady();if(tok!==S.token||my!==seekSerial)return null;
+  crowdScene(i);clearNow();for(const j of chainBefore(i)){S.drawScene=j;for(const el of S.scenes[j].draw)await drawEl(el,tok,true);if(tok!==S.token||my!==seekSerial)return null}
+  S.drawScene=i;penHide();const last=sc.draw.length;
+  for(let k=0;k<last;k++){const done=pos.done.includes(k),now=pos.active&&pos.active.index===k;if(!done&&!now)continue;
+    await drawEl(sc.draw[k],tok,true,undefined,now?pos.active.p:undefined);if(tok!==S.token||my!==seekSerial)return null}
+  S.idx=i;S.boardIdx=-2;setCaption(sc.say,false);highlight(pos.char);S.seekPos=pos;
+  $('timeline').style.setProperty('--progress',Math.min(100,Math.floor(pos.char/Math.max(1,sc.say.length)*100))+'%');renderTimeline();
+  if(opt.keepPen!==true&&!pos.active)penHide();return pos}
 function jumpTo(i){if(i<0||i>=S.scenes.length)return;stopAll();run(i)}
 function togglePlay(){if(!S.scenes.length)return;
   if(S.playing){S.paused?resume():pause()}else jumpTo(S.idx>=S.scenes.length-1&&!S.streaming?0:Math.max(S.idx,0))}

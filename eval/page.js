@@ -15,9 +15,10 @@ async function checkLesson(scenes, opt = {}) {
   const per = [];
   for (let i = 0; i < scenes.length; i++) {
     const sc = scenes[i];
+    const lr = Lint.lintScene(sc, Lint.knownAfter(chainBefore(i).flatMap(j => S.scenes[j].draw))); sc.draw = lr.draw;   // same lint as the app (no model rewrite offline)
     let r = await drawScene(i);
     if (frameData(i, r.cur)) r = await drawScene(i);   // same framing as preflight() in the app
-    const rec = {scene: i + 1, before: sig(r.issues).length, beforeAll: r.issues.length};
+    const rec = {scene: i + 1, before: sig(r.issues).length, beforeAll: r.issues.length, lint: {errors: Lint.errors(lr).length, warnings: lr.issues.length - Lint.errors(lr).length, removed: lr.removed.length, moved: lr.moved, renamed: lr.renamed, issues: lr.issues.map(x => x.code)}};
     if (r.issues.some(x => x.dx || x.dy)) {                       // tier 1
       const n = nudgeData(sc, r.cur);
       if (n) r = await drawScene(i);

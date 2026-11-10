@@ -27,11 +27,14 @@ lists configured providers in Settings. The browser uses `/api/llm`, so provider
 | `index.html` | Markup and script order |
 | `styles.css` | Theme tokens (light and dark), board frame, controls |
 | `src/icons.js` | Drawing helpers and the icon library (`ICONS`) |
+| `src/timeline.js` | Pure seekable timeline: what the board shows at any second (`Timeline.build`, `Timeline.at`) |
+| `src/lint.js` | Pure per-scene lint: repairs ids and order, drops invalid elements, flags a scene for rewrite |
 | `src/engine.js` | Pen, wobbly geometry, element builders (`buildEl`), reveal animation, board state |
 | `src/sample.js` | Welcome board and built-in sample lesson |
 | `src/player.js` | Scene model, speech and word timing, cue sync, playback controls, timeline |
 | `src/generate.js` | The lesson prompt (`SPEC`), streaming JSON extractor, new lessons, follow-ups, event wiring |
 | `src/providers.js` | Lesson and voice provider selection |
+| `eval/critic.js` | Offline picture audit: screenshots every scene of saved lessons (optionally scored by a vision model) |
 | `scripts/check.js` | Syntax check (`npm run check`) |
 
 ## Polish ideas (highest value first)

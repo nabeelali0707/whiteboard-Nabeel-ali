@@ -15,6 +15,7 @@
     "eval": "node eval/run.js",
     "eval:fixtures": "node eval/run.js --fixtures",
     "eval:label": "node eval/label-template.js",
+    "critic": "node eval/critic.js",
     "calibrate": "node scripts/calibrate.js"
   },
   "devDependencies": {

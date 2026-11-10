@@ -115,4 +115,63 @@ const ICON_ANCHORS={
   bulb:{filament:[50,54],base:[50,84]},atom:{nucleus:[50,50]},gear:{axle:[50,50]},
   plant:{stem:[50,76],leftLeaf:[33,48],rightLeaf:[65,34],roots:[50,94]},leaf:{vein:[50,50]}
 };
-const ICON_NAMES=Object.keys(ICONS).map(name=>name+(ICON_ANCHORS[name]?'('+Object.keys(ICON_ANCHORS[name]).join(',')+')':'')).join(', ');
+
+/* ---------- more figures: science, engineering, body, society (each in the same 100x100 stroke style, with named parts) ---------- */
+Object.assign(ICONS,{
+  volcano:()=>[{d:'M6 92 L38 34 H62 L94 92 Z',fill:1},{d:'M38 34 Q50 44 62 34'},{d:'M50 48 V84',c:'red'},{d:'M43 30 Q36 14 50 6 Q64 14 57 30',c:'red',fill:1},{d:'M28 20 L22 12 M72 20 L78 12 M20 36 L12 32',c:'orange'}],
+  telescope:()=>[{d:'M8 56 L66 24 L76 42 L18 74 Z',fill:1},{d:'M66 24 L74 18 L84 36 L76 42'},{d:'M38 66 L28 94 M38 66 L50 94 M38 66 V94'},{d:'M22 52 L32 70',c:'blue'}],
+  beaker:()=>[{d:'M30 10 H70 M34 10 V40 L12 84 Q10 92 18 92 H82 Q90 92 88 84 L66 40 V10'},{d:'M22 68 H78 L86 84 Q88 92 80 92 H20 Q12 92 14 84 Z',c:'blue',fill:1},{d:circ(44,80,3)+' '+circ(58,76,4),c:'blue'}],
+  testtube:()=>[{d:'M36 8 H64 M40 8 V78 A10 10 0 0 0 60 78 V8'},{d:'M40 54 H60 V78 A10 10 0 0 1 40 78 Z',c:'green',fill:1},{d:circ(48,66,2)+' '+circ(54,60,2),c:'green'}],
+  satellite:()=>[{d:'M40 40 H60 V60 H40 Z',fill:1},{d:'M6 42 H34 V58 H6 Z M66 42 H94 V58 H66 Z',c:'blue',fill:1},{d:'M34 50 H40 M60 50 H66 M20 42 V58 M80 42 V58'},{d:'M50 40 V28 M43 24 Q50 14 57 24',c:'red'}],
+  turbine:()=>[{d:'M46 94 L50 44 L54 94 Z',fill:1},...[0,1,2].map(k=>({d:rotc([['M',50,40],['L',46,6],['L',54,6],['L',50,40]],k*120,50,40),fill:1,c:'blue'})),{d:circ(50,40,4)},{d:'M36 94 H64'}],
+  solarpanel:()=>[{d:'M20 20 H92 L80 64 H8 Z',fill:1,c:'blue'},{d:'M44 20 L32 64 M68 20 L56 64 M14 42 H86'},{d:'M44 64 V90 M30 90 H58'},{d:circ(12,10,5),c:'orange'}],
+  lever:()=>[{d:'M6 60 L94 36 L96 44 L8 68 Z',fill:1},{d:'M50 54 L36 90 H64 Z',c:'blue',fill:1},{d:'M8 40 H26 V60 H8 Z',c:'orange',fill:1},{d:'M92 6 V30 M86 22 L92 30 L98 22',c:'red'}],
+  pulley:()=>[{d:'M50 4 V16'},{d:circ(50,34,18)+' '+circ(50,34,4),fill:1},{d:'M32 34 V90 M68 34 V60'},{d:'M26 82 L32 90 L38 82',c:'red'},{d:'M56 60 H80 V86 H56 Z',c:'orange',fill:1}],
+  spring:()=>[{d:'M30 6 H70'},{d:'M50 6 V16 L72 24 L28 36 L72 48 L28 60 L72 72 L50 80 V88'},{d:'M34 88 H66 V96 H34 Z',c:'orange',fill:1}],
+  scale:()=>[{d:'M50 18 V86 M30 90 H70'},{d:circ(50,14,4)},{d:'M12 30 H88'},{d:'M12 30 L2 56 M12 30 L26 56 M88 30 L74 56 M88 30 L98 56'},{d:'M2 56 Q14 68 26 56 Z M74 56 Q86 68 98 56 Z',fill:1,c:'orange'}],
+  syringe:()=>[{d:'M24 36 H78 V56 H24 Z',fill:1},{d:'M24 46 H10 M10 34 V58'},{d:'M78 46 H96'},{d:'M38 36 V43 M50 36 V43 M62 36 V43'},{d:'M30 42 H50 V50 H30 Z',c:'blue',fill:1}],
+  lungs:()=>[{d:'M50 8 V40 M50 40 L36 52 M50 40 L64 52'},{d:'M36 26 C20 28 8 54 10 80 C12 92 30 92 36 80 Z',c:'red',fill:1},{d:'M64 26 C80 28 92 54 90 80 C88 92 70 92 64 80 Z',c:'red',fill:1}],
+  neuron:()=>[{d:circ(30,50,12),c:'purple',fill:1},{d:circ(30,50,4)},{d:'M20 42 L8 30 M18 54 L6 62 M30 38 L26 22 M24 60 L22 76'},{d:'M42 50 H88 M88 50 L96 40 M88 50 L96 60'},{d:'M50 44 H60 V56 H50 Z M66 44 H76 V56 H66 Z',fill:1}],
+  bone:()=>[{d:'M30 40 H70 C70 28 86 22 92 32 C96 40 90 46 84 46 C90 48 96 56 92 64 C86 76 70 72 70 60 H30 C30 72 14 76 8 64 C4 56 10 48 16 46 C10 46 4 40 8 32 C14 22 30 28 30 40 Z',fill:1}],
+  molecule:()=>[{d:'M41 47 L28 68 M59 47 L72 68'},{d:circ(50,34,16),c:'red',fill:1},{d:circ(22,76,10),c:'blue',fill:1},{d:circ(78,76,10),c:'blue',fill:1}],
+  bank:()=>[{d:'M8 36 L50 10 L92 36 Z',fill:1},{d:'M10 42 H90 M20 46 V78 M38 46 V78 M62 46 V78 M80 46 V78'},{d:'M10 84 H90 M4 92 H96'}],
+  gavel:()=>[{d:rotc([['M',24,16],['L',76,16],['L',76,36],['L',24,36],['Z']],40),fill:1,c:'orange'},{d:rotc([['M',44,36],['L',56,36],['L',56,90],['L',44,90],['Z']],40)},{d:'M60 88 H96 V96 H60 Z',fill:1}],
+  ballot:()=>[{d:'M16 50 H84 V92 H16 Z',fill:1},{d:'M32 58 H68'},{d:'M30 10 H70 V50 M30 10 V50'},{d:'M38 30 L46 38 L62 20',c:'green'}],
+  factory:()=>[{d:'M8 92 V50 L32 36 V50 L56 36 V50 L80 36 V92 Z',fill:1},{d:'M60 40 V18 H76 V40'},{d:circ(68,10,4)+' '+circ(78,4,3)},{d:'M16 66 H28 V78 H16 Z M40 66 H52 V78 H40 Z M64 66 H76 V78 H64 Z',c:'blue'}],
+  bridge:()=>[{d:'M26 20 V56 M74 20 V56 M2 56 H98'},{d:'M2 50 Q14 22 26 20 Q50 70 74 20 Q86 22 98 50',c:'red'},{d:'M38 39 V56 M50 45 V56 M62 39 V56'},{d:'M26 56 V92 M74 56 V92'},{d:'M0 92 Q12 86 24 92 T48 92 T72 92 T96 92',c:'blue'}],
+  dam:()=>[{d:'M44 14 H62 L74 88 H38 Z',fill:1},{d:'M6 30 H40 M10 44 H40 M6 58 H40 M10 72 H40',c:'blue'},{d:'M74 88 H96 M70 70 Q82 78 92 88',c:'blue'}],
+  compass:()=>[{d:circ(50,50,42),fill:1},{d:'M50 8 V14 M50 86 V92 M8 50 H14 M86 50 H92'},{d:'M50 18 L58 50 H42 Z',c:'red',fill:1},{d:'M50 82 L58 50 H42 Z',c:'blue',fill:1}],
+  hourglass:()=>[{d:'M24 8 H76 M24 92 H76'},{d:'M30 8 C30 34 48 42 50 50 C48 58 30 66 30 92 M70 8 C70 34 52 42 50 50 C52 58 70 66 70 92'},{d:'M36 14 H64 C62 26 54 32 50 36 C46 32 38 26 36 14 Z M38 92 Q50 74 62 92 Z',c:'orange',fill:1},{d:'M50 40 V76',c:'orange'}],
+  envelope:()=>[{d:'M8 24 H92 V78 H8 Z',fill:1},{d:'M8 24 L50 56 L92 24'},{d:'M8 78 L36 50 M92 78 L64 50'}],
+  megaphone:()=>[{d:'M12 38 H34 L82 14 V86 L34 62 H12 Z',fill:1},{d:'M26 62 L32 88 H42 L38 66'},{d:'M90 36 Q96 50 90 64',c:'red'}],
+  trophy:()=>[{d:'M28 12 H72 V40 C72 58 62 66 50 66 C38 66 28 58 28 40 Z',fill:1,c:'orange'},{d:'M28 20 H14 C12 38 20 46 30 48 M72 20 H86 C88 38 80 46 70 48'},{d:'M50 66 V80 M34 80 H66 V92 H34 Z'}],
+  calendar:()=>[{d:'M12 20 H88 V90 H12 Z',fill:1},{d:'M12 38 H88 M30 10 V28 M70 10 V28'},{d:'M12 56 H88 M12 72 H88 M38 38 V90 M62 38 V90'},{d:'M38 56 H62 V72 H38 Z',c:'orange',fill:1}],
+  anchor:()=>[{d:circ(50,16,8)},{d:'M34 32 H66 M50 24 V90'},{d:'M16 62 C20 84 36 90 50 90 C64 90 80 84 84 62'},{d:'M10 70 L16 60 L24 68 M90 70 L84 60 L76 68'}],
+  tornado:()=>[{d:'M10 14 H86 M22 28 H82 M30 42 H72 M38 56 H64 M42 70 H58 M46 84 H54'},{d:circ(90,66,3)+' '+circ(14,60,3)+' '+circ(80,90,2)}],
+  pendulum:()=>[{d:'M30 8 H70'},{d:'M50 8 L26 68'},{d:circ(26,76,8),c:'orange',fill:1},{d:'M30 88 Q50 98 70 88',c:'blue'}],
+  ramp:()=>[{d:'M8 88 L92 88 L92 28 Z',fill:1},{d:'M40 65.4 L53 56.1 L46 46.3 L33 55.6 Z',c:'orange',fill:1},{d:'M28 88 A20 20 0 0 0 24 80',c:'red'}]
+});
+Object.assign(ICON_ANCHORS,{
+  volcano:{crater:[50,34],vent:[50,62],lava:[50,16]},telescope:{lens:[10,64],eyepiece:[80,30],tripod:[38,84]},beaker:{liquid:[50,80],rim:[50,10]},testtube:{liquid:[50,68],mouth:[50,8]},
+  satellite:{panel:[20,50],body:[50,50],dish:[50,22]},turbine:{blades:[50,16],tower:[50,70],hub:[50,40]},solarpanel:{panel:[50,42],stand:[44,80],sun:[12,10]},
+  lever:{fulcrum:[50,76],beam:[50,52],load:[17,50],effort:[92,18]},pulley:{wheel:[50,34],rope:[32,64],weight:[68,74]},spring:{coil:[50,50],mass:[50,92]},
+  scale:{left:[14,60],right:[86,60],beam:[50,30]},syringe:{needle:[94,46],plunger:[10,46],barrel:[52,46]},lungs:{trachea:[50,22],left:[24,62],right:[76,62]},
+  neuron:{soma:[30,50],dendrite:[10,32],axon:[56,50],terminal:[94,50]},bone:{shaft:[50,50],end:[90,48]},molecule:{oxygen:[50,34],hydrogen1:[22,76],hydrogen2:[78,76]},
+  bank:{pediment:[50,26],columns:[50,62],steps:[50,88]},gavel:{head:[70,26],handle:[30,70],block:[78,92]},ballot:{slot:[50,58],paper:[50,28],box:[50,76]},
+  factory:{chimney:[68,28],roof:[44,42],windows:[46,72]},bridge:{tower:[26,38],cable:[50,45],deck:[50,56],pier:[26,76]},dam:{wall:[54,50],reservoir:[22,50],outflow:[86,86]},
+  compass:{north:[50,34],south:[50,66],dial:[50,50]},hourglass:{top:[50,22],bottom:[50,84],neck:[50,50]},envelope:{flap:[50,40],body:[50,66]},
+  megaphone:{mouth:[82,50],handle:[34,78],sound:[93,50]},trophy:{cup:[50,38],handle:[16,34],base:[50,86]},calendar:{header:[50,29],cell:[50,64]},
+  anchor:{ring:[50,16],shank:[50,56],fluke:[16,66]},tornado:{funnel:[50,50],top:[50,14]},pendulum:{bob:[26,76],string:[38,38],pivot:[50,8]},ramp:{slope:[50,58],block:[43,56],angle:[24,84]}
+});
+/* The prompt lists the original icons always, and the newer ones only for topics where they belong (prompt length costs latency). Every icon
+ * still draws whenever its name is used: ICONS is complete, and an unknown name goes to the icon picker (src/smart.js). */
+const ICON_GROUPS={
+  earth:{re:/volcan|earthquake|tectonic|plate|weather|tornado|storm|planet|space|orbit|satellite|gravity|astronom|galaxy|telescope|climate|geolog/i,names:['volcano','tornado','telescope','satellite','compass','hourglass']},
+  lab:{re:/chem|reaction|molecul|acid|experiment|laborator|element|solution|bond|water|dissol|matter/i,names:['beaker','testtube','molecule','syringe','scale']},
+  machines:{re:/force|motion|energy|lever|pulley|spring|pendulum|incline|ramp|machine|physics|wind|turbine|dam\b|bridge|engineer|electric|solar|renewable|friction|oscillat/i,names:['lever','pulley','spring','pendulum','ramp','scale','turbine','solarpanel','dam','bridge','factory']},
+  body:{re:/heart|lung|breath|brain|neuron|nerve|bone|skeleton|vaccin|immun|medic|body|health|blood|disease|anatom|syringe/i,names:['lungs','neuron','bone','syringe','molecule']},
+  society:{re:/\blaw|government|bill|vote|election|democra|bank|econom|money|trade|histor|revolution|war\b|business|market|supply|demand|court|justice|union|invest|inflation|interest|empire/i,names:['bank','gavel','ballot','scale','megaphone','trophy','calendar','envelope','anchor','hourglass','factory']}};
+const ICON_EXTRA=new Set(Object.values(ICON_GROUPS).flatMap(g=>g.names));
+const iconLabel=n=>n+(ICON_ANCHORS[n]?'('+Object.keys(ICON_ANCHORS[n]).join(',')+')':'');
+const ICON_NAMES=Object.keys(ICONS).filter(n=>!ICON_EXTRA.has(n)).map(iconLabel).join(', ');
+function iconExtras(q){const out=new Set();for(const g of Object.values(ICON_GROUPS))if(g.re.test(String(q||'')))g.names.forEach(n=>out.add(n));return[...out].map(iconLabel).join(', ')}
