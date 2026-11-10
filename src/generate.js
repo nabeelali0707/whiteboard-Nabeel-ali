@@ -52,8 +52,8 @@ function promptModules(q,type){const key=typeof type==='string'?type:Object.keys
   const math=key==='math'||/\b(math|derivative|integral|geometry|pythagor|equation|fraction|angle|calculus|compound interest|probability)\w*/i.test(q);
   const data=key==='history'||/\b(data|statistic|chart|economic|supply|demand|timeline|revolution|interest|probability)\w*/i.test(q);
   return{cs,math,data,key}}
-function lessonSpec(q,type,kid){const m=promptModules(q,type),example=m.math?'math':m.key==='comparison'?'compare':m.key==='process'?'cycle':'hero';
-  return CORE+(m.cs?'\n'+DS_SPEC:'')+(m.math?'\n'+MATH_SPEC:'')+(m.data?'\n'+DATA_SPEC:'')+(kid?'\n'+KID_SPEC:'')+'\nEXAMPLE SCENE LINE\n'+JSON.stringify(EXAMPLES[example])}
+function lessonSpec(q,type,kid){const m=promptModules(q,type),more=iconExtras(q),example=m.math?'math':m.key==='comparison'?'compare':m.key==='process'?'cycle':'hero';
+  return CORE+(more?'\nMORE ICONS for this topic (exact object only): '+more:'')+(m.cs?'\n'+DS_SPEC:'')+(m.math?'\n'+MATH_SPEC:'')+(m.data?'\n'+DATA_SPEC:'')+(kid?'\n'+KID_SPEC:'')+'\nEXAMPLE SCENE LINE\n'+JSON.stringify(EXAMPLES[example])}
 /* Plan optional visual choices once, then keep them consistent during generation. */
 const PLAN_SPEC=`Plan a short whiteboard lesson. Reply with ONE JSON object on one line: {"title":"short title","lang":"en","goal":"learning goal","beats":["..."],"terms":["..."],"stage":"one concrete system or worked example retained on the board","visuals":[{"beat":1,"figure":"what to draw","layout":"hero"}]}.
 Use the topic language. Choose 6 to 9 beats, each one idea in at most 14 words, hook first and recap last. Terms have at most 3 words. Visual figure descriptions have at most 8 words and describe real objects, not icon names. Vary figures and layouts (row,column,compare,cycle,hero,free), while preserving the worked example across related beats.`;
@@ -109,7 +109,7 @@ function errorCopy(e){const c=e&&e.code,m=e&&typeof e.message==='string'?' ('+e.
 function ingest(obj,first){
   if(typeof obj.title==='string'&&typeof obj.say!=='string'){S.title=obj.title.slice(0,80);S.lang=typeof obj.lang==='string'?obj.lang:'en';renderTimeline();return false}
   if(typeof obj.say!=='string'||!obj.say.trim())return false;
-  const sc=normScene(obj,S.scenes.length===0);S.scenes.push(sc);renderTimeline();
+  const sc=normScene(obj,S.scenes.length===0);S.scenes.push(sc);lintScene(S.scenes.length-1);renderTimeline();   // lint: repair, drop what cannot work, rewrite only this scene if needed
   if(!S.muted&&S.tts!=='browser')fetchTTS(sc.say).catch(()=>{});   // warm the voice clip while the model is still writing (hyperframes/remotion idea: precompute assets before the timeline needs them)
   return true}
 async function teach(q){q=(q||'').trim();if(!q)return;
@@ -156,7 +156,7 @@ async function followUp(text,skipRouter,hint0){text=(text||'').trim();if(!text||
       if(ctl.signal.aborted)return;
       for(const o of ext(t)){if(!o||typeof o.say!=='string'||!o.say.trim())continue;
         const sc=normScene(o,false);sc.inserted=true;if(count===0)sc.clear=true;
-        S.scenes.splice(at+1+count,0,sc);count++;S.ins.next=at+1+count;renderTimeline();
+        S.scenes.splice(at+1+count,0,sc);lintScene(at+1+count,{regen:false});count++;S.ins.next=at+1+count;renderTimeline();
         if(!started){started=true;clearStatus();stopAll();run(at+1)}}}});
     if(!started&&!ctl.signal.aborted)throw{code:'empty_completion'};
     if(S.fCtl===ctl)clearStatus();
@@ -178,6 +178,9 @@ $('fq').addEventListener('focus',()=>{if(S.playing&&!S.paused)pause()});   // cl
     mic.classList.add('on');r.onresult=e=>{const t=e.results[0][0].transcript;$('fq').value='';followUp(t)};r.onend=r.onerror=()=>mic.classList.remove('on');try{r.start()}catch(e){mic.classList.remove('on')}})}
 $('follow').addEventListener('submit',e=>{e.preventDefault();const v=$('fq').value;$('fq').value='';followUp(v)});
 $('follow').addEventListener('click',e=>{const b=e.target.closest('[data-f]');if(b)followUp(b.dataset.f,true)});
+{const r=$('seek'),stop=()=>{scrubbing=false};   // the scrubber: any moment of the lesson (seekTo in player.js)
+  r.addEventListener('pointerdown',()=>{scrubbing=true});r.addEventListener('pointerup',stop);r.addEventListener('pointercancel',stop);r.addEventListener('change',stop);r.addEventListener('blur',stop);
+  r.addEventListener('input',()=>{scrubbing=true;seekTo(+r.value/1000*timelineNow().total)})}
 $('play').addEventListener('click',togglePlay);
 $('prev').addEventListener('click',()=>jumpTo(S.idx-1));
 $('next').addEventListener('click',()=>jumpTo(S.idx+1));

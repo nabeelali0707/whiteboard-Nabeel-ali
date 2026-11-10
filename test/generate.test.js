@@ -2,7 +2,7 @@ const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs'),vm=require('node:vm');
 const source=fs.readFileSync('src/generate.js','utf8').split('/* ---------- AI access')[0];
-const ctx=vm.createContext({ICON_NAMES:'cell(nucleus),sun',TOPIC_TYPES:{dsa:{},math:{},comparison:{},process:{}},S:{kid:false},csHeuristic:q=>/binary search/i.test(q),clamp:(v,a,b)=>Math.max(a,Math.min(b,v))});
+const ctx=vm.createContext({ICON_NAMES:'cell(nucleus),sun',TOPIC_TYPES:{dsa:{},math:{},comparison:{},process:{}},S:{kid:false},iconExtras:q=>/volcano/i.test(q)?'volcano(crater,vent,lava)':'',csHeuristic:q=>/binary search/i.test(q),clamp:(v,a,b)=>Math.max(a,Math.min(b,v))});
 vm.runInContext(source,ctx);
 const run=s=>vm.runInContext(s,ctx);
 test('old plans stay valid; visual plans are bounded and reject invalid beat references',()=>{
@@ -19,6 +19,10 @@ test('prompts include only relevant modules and carry visual plans',()=>{
   assert.ok(run('buildPrompt("volcano",null,"AUDIENCE: a child")').includes('"t":"mascot"'));
   const p=run('buildPrompt("volcano",cleanPlan({beats:["Hook","Explain","Recap"],stage:"The volcano",visuals:[{beat:2,figure:"magma chamber",layout:"hero"}]}),"")');
   assert.ok(p.includes('Keep this worked example: The volcano'));assert.ok(p.includes('Draw: magma chamber | Layout: hero'));
+});
+test('newer icons are listed only for topics where they belong',()=>{
+  assert.ok(run('buildPrompt("how a volcano erupts",null,"")').includes('MORE ICONS for this topic (exact object only): volcano(crater,vent,lava)'));
+  assert.ok(!run('buildPrompt("binary search",null,"")').includes('MORE ICONS'));
 });
 test('examples obey element count and references are defined before use',()=>{
   const examples=JSON.parse(run('JSON.stringify(EXAMPLES)'));

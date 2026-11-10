@@ -489,12 +489,12 @@ async function animateSecant(el,tok,instant){
   if(!instant&&!S.reduce&&start!==to&&!await tween(2000,p=>show(p*p*(3-2*p)),tok))return;
   show(1);g.to=to;
 }
-async function drawEl(el,tok,instant,max){
+async function drawEl(el,tok,instant,max,frac){
   if(!el||typeof el!=='object'){renderIssue('dropped',el,'invalid element');return}
   const nodes=layer.childNodes.length;
-  try{return await drawElement(el,tok,instant,max)}catch(error){while(layer.childNodes.length>nodes)layer.lastChild.remove();renderIssue('dropped',el,error&&error.message||'invalid geometry')}
+  try{return await drawElement(el,tok,instant,max,frac)}catch(error){while(layer.childNodes.length>nodes)layer.lastChild.remove();renderIssue('dropped',el,error&&error.message||'invalid geometry')}
 }
-async function drawElement(el,tok,instant,max){
+async function drawElement(el,tok,instant,max,frac){
   if(tok!==S.token)return;
   if(el.t==='arrayState')return animateArray(el,tok,instant);
   if(el.t==='graphSecant')return animateSecant(el,tok,instant);
@@ -520,6 +520,8 @@ async function drawElement(el,tok,instant,max){
   const E=el.t==='highlight'?ringEl(el):buildEl(el);if(!E){renderIssue('dropped',el,'unsupported or empty element');return}E.src=el;
   if(el.t==='highlight'&&el.pulse){const a=refInfo(el.target),T=a&&a.E;if(T&&!instant)startAnim(T,'flash')}   // signaling: the thing being talked about also pulses once
   if(el.t!=='highlight'&&el.t!=='arrow'&&el.t!=='line'&&el.t!=='tag'){settle(E,el);if(E.drop){E.o.remove();return}}
+  // a seek landed mid-stroke (Timeline.at): show the drawing exactly that far along, with the pen on its tip. Not registered as finished.
+  if(frac!=null&&frac<1&&!S.dry){applyEl(E,Math.max(0,frac));const q=penAtEl(E,Math.max(0,frac));if(q){penShow();penMove(q.pt,q.color)}E.partial=true;return}
   if(instant||S.reduce){finishEl(E);if(E.id)await refreshLinks(E,tok);return}   // reduced motion: no pen, no stroke animation
   // max = the voice's time until the next element (a clip's duration, as in HyperFrames/manim run_time): the pen fills it, faster when short, up to 2x slower when long, so it never finishes early and sits idle
   let ms=clamp(totalW(E)/.45,850,3400);if(max)ms=clamp(max,850,Math.min(ms*2,6000));
