@@ -1,0 +1,522 @@
+{
+ "topic": "What causes the tides?",
+ "title": "What Causes the Tides?",
+ "lang": "en",
+ "plan": {
+  "title": "What Causes the Tides?",
+  "lang": "en",
+  "goal": "Explain how gravity and inertia create tidal bulges on Earth.",
+  "beats": [
+   "The ocean rises and falls daily; why?",
+   "Gravity pulls water toward the Moon.",
+   "Inertia flings water outward on the far side.",
+   "Two bulges form: near and far Moon.",
+   "Earth rotates through bulges causing high tides.",
+   "Sun adds pull creating spring and neap tides.",
+   "Recap: Moon gravity, inertia, and rotation drive tides."
+  ],
+  "terms": [
+   "gravity",
+   "inertia",
+   "tidal bulge",
+   "high tide",
+   "spring tide",
+   "neap tide"
+  ]
+ },
+ "provider": "openrouter",
+ "generatedAt": "2026-11-07T09:12:55.912Z",
+ "scenes": [
+  {
+   "say": "The ocean rises and falls every day. Why does it happen?",
+   "clear": true,
+   "draw": [
+    {
+     "t": "text",
+     "text": "What Causes the Tides?",
+     "at": [
+      6,
+      0.9
+     ],
+     "size": "xl",
+     "color": "blue",
+     "underline": true,
+     "cue": "Tides?"
+    },
+    {
+     "t": "icon",
+     "name": "earth",
+     "at": [
+      6,
+      3.5
+     ],
+     "size": 2.5,
+     "label": "Earth",
+     "color": "ink",
+     "id": "earth"
+    },
+    {
+     "t": "circle",
+     "at": [
+      6,
+      3.5
+     ],
+     "r": 2.5,
+     "label": "ocean",
+     "color": "blue",
+     "id": "water"
+    }
+   ],
+   "pause": 0,
+   "beat": 1
+  },
+  {
+   "say": "Gravity pulls the water toward the Moon.",
+   "clear": false,
+   "draw": [
+    {
+     "t": "icon",
+     "name": "moon",
+     "at": [
+      10.5,
+      3.5
+     ],
+     "size": 1.5,
+     "label": "Moon",
+     "color": "ink",
+     "id": "moon",
+     "cue": "Moon"
+    },
+    {
+     "t": "arrow",
+     "from": [
+      8.5,
+      3.5
+     ],
+     "to": [
+      9.75,
+      3.5
+     ],
+     "label": "gravity",
+     "color": "red",
+     "cue": "Gravity"
+    }
+   ],
+   "pause": 0,
+   "beat": 2
+  },
+  {
+   "say": "Inertia flings water outward on the far side.",
+   "clear": true,
+   "draw": [
+    {
+     "t": "icon",
+     "name": "earth",
+     "at": [
+      6,
+      3.5
+     ],
+     "size": 2.5,
+     "label": "Earth",
+     "color": "ink",
+     "id": "earth"
+    },
+    {
+     "t": "circle",
+     "at": [
+      6,
+      3.5
+     ],
+     "r": 2.5,
+     "label": "ocean",
+     "color": "blue",
+     "id": "water"
+    },
+    {
+     "t": "icon",
+     "name": "moon",
+     "at": [
+      10.5,
+      3.5
+     ],
+     "size": 1.5,
+     "label": "Moon",
+     "color": "ink",
+     "id": "moon"
+    },
+    {
+     "t": "arrow",
+     "from": [
+      8.5,
+      3.5
+     ],
+     "to": [
+      9.75,
+      3.5
+     ],
+     "label": "gravity",
+     "color": "red",
+     "id": "gravArrow"
+    },
+    {
+     "t": "arrow",
+     "from": [
+      3.5,
+      3.5
+     ],
+     "to": [
+      2.25,
+      3.5
+     ],
+     "label": "inertia",
+     "color": "orange",
+     "id": "inertArrow",
+     "cue": "Inertia"
+    }
+   ],
+   "pause": 0,
+   "beat": 3
+  },
+  {
+   "say": "Two tidal bulges form, one near the Moon and one on the far side.",
+   "clear": true,
+   "draw": [
+    {
+     "t": "icon",
+     "name": "earth",
+     "at": [
+      6,
+      3.5
+     ],
+     "size": 2.5,
+     "label": "Earth",
+     "color": "ink",
+     "id": "earth"
+    },
+    {
+     "t": "circle",
+     "at": [
+      6,
+      3.5
+     ],
+     "r": 2.5,
+     "label": "ocean",
+     "color": "blue",
+     "id": "water"
+    },
+    {
+     "t": "icon",
+     "name": "moon",
+     "at": [
+      10.5,
+      3.5
+     ],
+     "size": 1.5,
+     "label": "Moon",
+     "color": "ink",
+     "id": "moon"
+    },
+    {
+     "t": "circle",
+     "at": [
+      9,
+      3.5
+     ],
+     "r": 0.5,
+     "label": "tidal bulge",
+     "color": "green",
+     "id": "bulgeNear",
+     "cue": "tidal bulge"
+    },
+    {
+     "t": "circle",
+     "at": [
+      3,
+      3.5
+     ],
+     "r": 0.5,
+     "label": "tidal bulge",
+     "color": "green",
+     "id": "bulgeFar",
+     "cue": "tidal bulge"
+    }
+   ],
+   "pause": 0,
+   "beat": 4
+  },
+  {
+   "say": "Earth rotates through the bulges, giving us high tide.",
+   "clear": true,
+   "draw": [
+    {
+     "t": "icon",
+     "name": "earth",
+     "at": [
+      6,
+      3.5
+     ],
+     "size": 2.5,
+     "label": "Earth",
+     "color": "ink",
+     "id": "earth"
+    },
+    {
+     "t": "circle",
+     "at": [
+      6,
+      3.5
+     ],
+     "r": 2.5,
+     "label": "ocean",
+     "color": "blue",
+     "id": "water"
+    },
+    {
+     "t": "circle",
+     "at": [
+      9,
+      3.5
+     ],
+     "r": 0.5,
+     "label": "tidal bulge",
+     "color": "green",
+     "id": "bulgeNear"
+    },
+    {
+     "t": "circle",
+     "at": [
+      3,
+      3.5
+     ],
+     "r": 0.5,
+     "label": "tidal bulge",
+     "color": "green",
+     "id": "bulgeFar"
+    },
+    {
+     "t": "icon",
+     "name": "cycle",
+     "at": [
+      6,
+      5.5
+     ],
+     "size": 1,
+     "label": "rotation",
+     "color": "purple",
+     "anim": "spin",
+     "cue": "rotates"
+    },
+    {
+     "t": "text",
+     "text": "high tide",
+     "at": [
+      9,
+      2.5
+     ],
+     "size": "m",
+     "color": "green",
+     "cue": "high tide"
+    }
+   ],
+   "pause": 0,
+   "beat": 5
+  },
+  {
+   "say": "When Sun and Moon line up, their pulls add to make a spring tide.",
+   "clear": true,
+   "draw": [
+    {
+     "t": "icon",
+     "name": "earth",
+     "at": [
+      4,
+      3.5
+     ],
+     "size": 2,
+     "label": "Earth",
+     "color": "ink",
+     "id": "earth1"
+    },
+    {
+     "t": "icon",
+     "name": "moon",
+     "at": [
+      5.5,
+      3.5
+     ],
+     "size": 1.2,
+     "label": "Moon",
+     "color": "ink",
+     "id": "moon1"
+    },
+    {
+     "t": "icon",
+     "name": "sun",
+     "at": [
+      2.5,
+      3.5
+     ],
+     "size": 1.5,
+     "label": "Sun",
+     "color": "orange",
+     "id": "sun1"
+    },
+    {
+     "t": "text",
+     "text": "spring tide",
+     "at": [
+      4,
+      1.5
+     ],
+     "size": "m",
+     "color": "orange",
+     "cue": "spring tide"
+    }
+   ],
+   "pause": 0,
+   "beat": 6
+  },
+  {
+   "say": "When they are at right angles, the pulls partly cancel, giving a neap tide.",
+   "clear": true,
+   "draw": [
+    {
+     "t": "icon",
+     "name": "earth",
+     "at": [
+      8,
+      3.5
+     ],
+     "size": 2,
+     "label": "Earth",
+     "color": "ink",
+     "id": "earth2"
+    },
+    {
+     "t": "icon",
+     "name": "moon",
+     "at": [
+      9.5,
+      3.5
+     ],
+     "size": 1.2,
+     "label": "Moon",
+     "color": "ink",
+     "id": "moon2"
+    },
+    {
+     "t": "icon",
+     "name": "sun",
+     "at": [
+      8,
+      2
+     ],
+     "size": 1.5,
+     "label": "Sun",
+     "color": "orange",
+     "id": "sun2"
+    },
+    {
+     "t": "text",
+     "text": "neap tide",
+     "at": [
+      8,
+      1.5
+     ],
+     "size": "m",
+     "color": "orange",
+     "cue": "neap tide"
+    }
+   ],
+   "pause": 0,
+   "beat": 6
+  },
+  {
+   "say": "So tides come from Moon gravity, inertia, Earth's rotation, and the Sun's pull.",
+   "clear": true,
+   "draw": [
+    {
+     "t": "icon",
+     "name": "moon",
+     "at": [
+      3,
+      3.5
+     ],
+     "size": 1.5,
+     "label": "Moon",
+     "color": "ink",
+     "id": "moonR"
+    },
+    {
+     "t": "icon",
+     "name": "earth",
+     "at": [
+      6,
+      3.5
+     ],
+     "size": 2,
+     "label": "Earth",
+     "color": "ink",
+     "id": "earthR"
+    },
+    {
+     "t": "icon",
+     "name": "sun",
+     "at": [
+      9,
+      3.5
+     ],
+     "size": 1.5,
+     "label": "Sun",
+     "color": "orange",
+     "id": "sunR"
+    },
+    {
+     "t": "arrow",
+     "from": [
+      3.75,
+      3.5
+     ],
+     "to": [
+      5.25,
+      3.5
+     ],
+     "label": "gravity",
+     "color": "red",
+     "id": "gravR"
+    },
+    {
+     "t": "arrow",
+     "from": [
+      5.5,
+      3.5
+     ],
+     "to": [
+      4.5,
+      3.5
+     ],
+     "label": "inertia",
+     "color": "orange",
+     "id": "inertR"
+    },
+    {
+     "t": "arrow",
+     "from": [
+      6,
+      5.5
+     ],
+     "to": [
+      6,
+      1.5
+     ],
+     "label": "rotation",
+     "color": "purple",
+     "curve": 0.5,
+     "id": "rotR"
+    }
+   ],
+   "pause": 0,
+   "beat": 7
+  }
+ ]
+}

@@ -1,0 +1,23 @@
+{
+  "name": "whiteboard-teacher",
+  "private": true,
+  "version": "0.2.0",
+  "description": "Ask a question, an AI teacher explains it on an animated whiteboard with a pen and voice.",
+  "engines": {
+    "node": ">=20.12"
+  },
+  "scripts": {
+    "dev": "node server.js",
+    "start": "node server.js",
+    "check": "node scripts/check.js && node --check server.js",
+    "test": "node --test",
+    "smoke": "node scripts/smoke.js",
+    "eval": "node eval/run.js",
+    "eval:fixtures": "node eval/run.js --fixtures",
+    "eval:label": "node eval/label-template.js",
+    "calibrate": "node scripts/calibrate.js"
+  },
+  "devDependencies": {
+    "@supabase/supabase-js": "2.119.0"
+  }
+}

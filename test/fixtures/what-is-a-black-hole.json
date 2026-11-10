@@ -1,0 +1,761 @@
+{
+ "topic": "What is a black hole?",
+ "title": "What Is a Black Hole?",
+ "lang": "en",
+ "plan": {
+  "title": "What Is a Black Hole?",
+  "lang": "en",
+  "goal": "Understand how gravity creates black holes and what defines them.",
+  "beats": [
+   "Imagine squeezing Earth into a marble — gravity gone wild.",
+   "Gravity pulls everything toward the center of mass.",
+   "Escape velocity is the speed needed to break free.",
+   "If mass is packed tight enough, escape velocity exceeds light speed.",
+   "Light cannot escape — the object becomes invisible: a black hole.",
+   "The boundary where light gets trapped is the event horizon.",
+   "At the center lies the singularity — infinite density, physics breaks down.",
+   "Black holes form when massive stars collapse after running out of fuel.",
+   "Recap: extreme gravity traps light, creating an event horizon and singularity."
+  ],
+  "terms": [
+   "gravity",
+   "escape velocity",
+   "speed of light",
+   "event horizon",
+   "singularity",
+   "stellar collapse"
+  ]
+ },
+ "provider": "openrouter",
+ "generatedAt": "2026-11-07T09:12:56.582Z",
+ "scenes": [
+  {
+   "say": "Imagine squeezing Earth into a marble. What happens to gravity?",
+   "clear": true,
+   "draw": [
+    {
+     "t": "text",
+     "text": "What Is a Black Hole?",
+     "at": [
+      6,
+      0.9
+     ],
+     "size": "xl",
+     "color": "blue",
+     "underline": true,
+     "cue": "Black Hole"
+    },
+    {
+     "t": "icon",
+     "name": "earth",
+     "at": [
+      3,
+      3.5
+     ],
+     "size": 2.5,
+     "label": "Earth",
+     "color": "blue",
+     "id": "earth",
+     "cue": "Earth"
+    },
+    {
+     "t": "icon",
+     "name": "question",
+     "at": [
+      9,
+      3.5
+     ],
+     "size": 1.5,
+     "color": "orange",
+     "cue": "gravity"
+    }
+   ],
+   "pause": 0,
+   "beat": 1
+  },
+  {
+   "say": "Gravity pulls everything toward the center. Squeeze the mass, and gravity goes wild.",
+   "clear": false,
+   "draw": [
+    {
+     "t": "circle",
+     "at": [
+      9,
+      3.5
+     ],
+     "r": 0.8,
+     "label": "marble",
+     "color": "gray",
+     "id": "marble",
+     "cue": "marble"
+    },
+    {
+     "t": "arrow",
+     "from": [
+      4.5,
+      3.5
+     ],
+     "to": [
+      8.2,
+      3.5
+     ],
+     "label": "squeeze",
+     "color": "orange",
+     "cue": "Squeeze"
+    },
+    {
+     "t": "text",
+     "text": "gravity",
+     "at": [
+      6,
+      1.8
+     ],
+     "size": "l",
+     "color": "red",
+     "align": "center",
+     "id": "gravityLabel",
+     "cue": "gravity"
+    }
+   ],
+   "pause": 0,
+   "beat": 1
+  },
+  {
+   "say": "Gravity is the pull that draws all mass toward the center of an object.",
+   "clear": true,
+   "draw": [
+    {
+     "t": "text",
+     "text": "Gravity Pulls Inward",
+     "at": [
+      6,
+      0.9
+     ],
+     "size": "xl",
+     "color": "blue",
+     "underline": true,
+     "cue": "Gravity"
+    },
+    {
+     "t": "box",
+     "at": [
+      6,
+      3.9
+     ],
+     "w": 3,
+     "h": 2,
+     "label": "mass",
+     "color": "ink",
+     "id": "massBox",
+     "cue": "mass"
+    },
+    {
+     "t": "arrow",
+     "from": [
+      6,
+      2.5
+     ],
+     "to": [
+      6,
+      2.8
+     ],
+     "label": "pull",
+     "color": "red",
+     "curve": 0,
+     "cue": "pulls"
+    },
+    {
+     "t": "arrow",
+     "from": [
+      6,
+      4.5
+     ],
+     "to": [
+      6,
+      4.2
+     ],
+     "label": "pull",
+     "color": "red",
+     "curve": 0,
+     "cue": "pulls"
+    },
+    {
+     "t": "arrow",
+     "from": [
+      4.5,
+      3.5
+     ],
+     "to": [
+      4.8,
+      3.5
+     ],
+     "label": "pull",
+     "color": "red",
+     "cue": "pulls"
+    },
+    {
+     "t": "arrow",
+     "from": [
+      7.5,
+      3.5
+     ],
+     "to": [
+      7.2,
+      3.5
+     ],
+     "label": "pull",
+     "color": "red",
+     "cue": "pulls"
+    }
+   ],
+   "pause": 0,
+   "beat": 2
+  },
+  {
+   "say": "Escape velocity is the speed needed to break free from gravity's grip.",
+   "clear": true,
+   "draw": [
+    {
+     "t": "text",
+     "text": "Escape Velocity",
+     "at": [
+      6,
+      0.9
+     ],
+     "size": "xl",
+     "color": "blue",
+     "underline": true,
+     "cue": "Escape velocity"
+    },
+    {
+     "t": "icon",
+     "name": "rocket",
+     "at": [
+      2,
+      3.5
+     ],
+     "size": 2,
+     "label": "rocket",
+     "color": "green",
+     "id": "rocket",
+     "cue": "rocket"
+    },
+    {
+     "t": "arrow",
+     "from": [
+      3.5,
+      3.5
+     ],
+     "to": [
+      5,
+      3.5
+     ],
+     "label": "escape velocity",
+     "color": "orange",
+     "cue": "escape velocity"
+    },
+    {
+     "t": "box",
+     "at": [
+      7,
+      3.5
+     ],
+     "w": 3,
+     "h": 1.5,
+     "label": "planet",
+     "color": "blue",
+     "id": "planetBox",
+     "cue": "planet"
+    }
+   ],
+   "pause": 0,
+   "beat": 3
+  },
+  {
+   "say": "Pack more mass into a smaller space, and escape velocity climbs higher.",
+   "clear": false,
+   "draw": [
+    {
+     "t": "icon",
+     "name": "earth",
+     "at": [
+      7,
+      3.5
+     ],
+     "size": 1.5,
+     "label": "dense mass",
+     "color": "purple",
+     "id": "denseMass",
+     "cue": "mass"
+    },
+    {
+     "t": "arrow",
+     "from": [
+      3.5,
+      3.5
+     ],
+     "to": [
+      5.5,
+      3.5
+     ],
+     "label": "faster escape",
+     "color": "red",
+     "cue": "climbs higher"
+    },
+    {
+     "t": "text",
+     "text": "escape velocity ↑",
+     "at": [
+      6,
+      1.8
+     ],
+     "size": "l",
+     "color": "red",
+     "align": "center",
+     "id": "evUp",
+     "cue": "climbs higher"
+    }
+   ],
+   "pause": 0,
+   "beat": 4
+  },
+  {
+   "say": "If escape velocity exceeds the speed of light, even light cannot get away.",
+   "clear": true,
+   "draw": [
+    {
+     "t": "text",
+     "text": "Speed of Light Limit",
+     "at": [
+      6,
+      0.9
+     ],
+     "size": "xl",
+     "color": "blue",
+     "underline": true,
+     "cue": "speed of light"
+    },
+    {
+     "t": "icon",
+     "name": "bolt",
+     "at": [
+      2,
+      3.5
+     ],
+     "size": 2,
+     "label": "light",
+     "color": "yellow",
+     "id": "lightBolt",
+     "cue": "light"
+    },
+    {
+     "t": "arrow",
+     "from": [
+      3.5,
+      3.5
+     ],
+     "to": [
+      5,
+      3.5
+     ],
+     "label": "speed of light",
+     "color": "blue",
+     "cue": "speed of light"
+    },
+    {
+     "t": "box",
+     "at": [
+      7,
+      3.5
+     ],
+     "w": 3,
+     "h": 1.5,
+     "label": "trapped",
+     "color": "red",
+     "id": "trappedBox",
+     "cue": "cannot get away"
+    },
+    {
+     "t": "arrow",
+     "from": [
+      5.5,
+      3.5
+     ],
+     "to": [
+      6.5,
+      3.5
+     ],
+     "label": "blocked",
+     "color": "red",
+     "curve": 0.5,
+     "cue": "cannot get away"
+    }
+   ],
+   "pause": 0,
+   "beat": 4
+  },
+  {
+   "say": "Light cannot escape — the object becomes invisible: a black hole.",
+   "clear": true,
+   "draw": [
+    {
+     "t": "text",
+     "text": "Black Hole Forms",
+     "at": [
+      6,
+      0.9
+     ],
+     "size": "xl",
+     "color": "blue",
+     "underline": true,
+     "cue": "black hole"
+    },
+    {
+     "t": "circle",
+     "at": [
+      6,
+      4.7
+     ],
+     "r": 1.5,
+     "label": "black hole",
+     "color": "ink",
+     "id": "bhCircle",
+     "cue": "black hole"
+    },
+    {
+     "t": "icon",
+     "name": "bolt",
+     "at": [
+      3,
+      3.5
+     ],
+     "size": 1.5,
+     "label": "light",
+     "color": "yellow",
+     "id": "lightIn",
+     "cue": "Light"
+    },
+    {
+     "t": "arrow",
+     "from": [
+      4.5,
+      3.5
+     ],
+     "to": [
+      5.5,
+      3.5
+     ],
+     "label": "falls in",
+     "color": "red",
+     "curve": -0.3,
+     "cue": "cannot escape"
+    },
+    {
+     "t": "icon",
+     "name": "cross",
+     "at": [
+      9,
+      3.5
+     ],
+     "size": 1.5,
+     "color": "red",
+     "id": "noExit",
+     "cue": "invisible"
+    }
+   ],
+   "pause": 0,
+   "beat": 5
+  },
+  {
+   "say": "The boundary where light gets trapped is called the event horizon.",
+   "clear": false,
+   "draw": [
+    {
+     "t": "circle",
+     "at": [
+      6,
+      3.5
+     ],
+     "r": 2.2,
+     "label": "event horizon",
+     "color": "orange",
+     "id": "eventHorizon",
+     "cue": "event horizon"
+    },
+    {
+     "t": "highlight",
+     "target": "bhCircle",
+     "color": "orange",
+     "pulse": true,
+     "cue": "boundary"
+    },
+    {
+     "t": "text",
+     "text": "point of no return",
+     "at": [
+      6,
+      6
+     ],
+     "size": "m",
+     "color": "orange",
+     "align": "center",
+     "cue": "trapped"
+    }
+   ],
+   "pause": 0,
+   "beat": 6
+  },
+  {
+   "say": "At the center lies the singularity — infinite density where physics breaks down.",
+   "clear": true,
+   "draw": [
+    {
+     "t": "text",
+     "text": "The Singularity",
+     "at": [
+      6,
+      0.9
+     ],
+     "size": "xl",
+     "color": "blue",
+     "underline": true,
+     "cue": "singularity"
+    },
+    {
+     "t": "circle",
+     "at": [
+      6,
+      3.5
+     ],
+     "r": 1.5,
+     "label": "black hole",
+     "color": "ink",
+     "id": "bhCircle2",
+     "cue": "center"
+    },
+    {
+     "t": "circle",
+     "at": [
+      6,
+      3.5
+     ],
+     "r": 0.3,
+     "label": "singularity",
+     "color": "purple",
+     "id": "singularity",
+     "cue": "singularity"
+    },
+    {
+     "t": "text",
+     "text": "infinite density",
+     "at": [
+      6,
+      5.5
+     ],
+     "size": "l",
+     "color": "purple",
+     "align": "center",
+     "cue": "infinite density"
+    },
+    {
+     "t": "icon",
+     "name": "cross",
+     "at": [
+      6,
+      2
+     ],
+     "size": 1,
+     "color": "red",
+     "id": "physicsBreak",
+     "cue": "physics breaks down"
+    }
+   ],
+   "pause": 0,
+   "beat": 7
+  },
+  {
+   "say": "Black holes form when massive stars collapse after running out of fuel.",
+   "clear": true,
+   "draw": [
+    {
+     "t": "text",
+     "text": "Stellar Collapse",
+     "at": [
+      6,
+      0.9
+     ],
+     "size": "xl",
+     "color": "blue",
+     "underline": true,
+     "cue": "stellar collapse"
+    },
+    {
+     "t": "icon",
+     "name": "sun",
+     "at": [
+      3,
+      3.5
+     ],
+     "size": 2.5,
+     "label": "massive star",
+     "color": "orange",
+     "id": "star",
+     "cue": "massive stars"
+    },
+    {
+     "t": "arrow",
+     "from": [
+      4.5,
+      3.5
+     ],
+     "to": [
+      7,
+      3.5
+     ],
+     "label": "collapses",
+     "color": "red",
+     "cue": "collapse"
+    },
+    {
+     "t": "circle",
+     "at": [
+      9,
+      3.5
+     ],
+     "r": 1,
+     "label": "black hole",
+     "color": "ink",
+     "id": "bhFinal",
+     "cue": "black hole"
+    }
+   ],
+   "pause": 0,
+   "beat": 8
+  },
+  {
+   "say": "The star's core implodes, squeezing mass into a point of no return.",
+   "clear": false,
+   "draw": [
+    {
+     "t": "highlight",
+     "target": "star",
+     "color": "red",
+     "pulse": true,
+     "cue": "core implodes"
+    },
+    {
+     "t": "arrow",
+     "from": [
+      3,
+      2
+     ],
+     "to": [
+      3,
+      1
+     ],
+     "label": "fuel gone",
+     "color": "blue",
+     "cue": "running out of fuel"
+    },
+    {
+     "t": "text",
+     "text": "core implodes",
+     "at": [
+      3,
+      0.5
+     ],
+     "size": "m",
+     "color": "red",
+     "align": "center",
+     "cue": "core implodes"
+    }
+   ],
+   "pause": 0,
+   "beat": 8
+  },
+  {
+   "say": "Recap: extreme gravity traps light, creating an event horizon and singularity.",
+   "clear": true,
+   "draw": [
+    {
+     "t": "text",
+     "text": "Black Hole Recap",
+     "at": [
+      6,
+      0.9
+     ],
+     "size": "xl",
+     "color": "blue",
+     "underline": true,
+     "cue": "Recap"
+    },
+    {
+     "t": "circle",
+     "at": [
+      6,
+      3.5
+     ],
+     "r": 2,
+     "label": "event horizon",
+     "color": "orange",
+     "id": "ehRecap",
+     "cue": "event horizon"
+    },
+    {
+     "t": "circle",
+     "at": [
+      6,
+      3.5
+     ],
+     "r": 0.4,
+     "label": "singularity",
+     "color": "purple",
+     "id": "singRecap",
+     "cue": "singularity"
+    },
+    {
+     "t": "icon",
+     "name": "bolt",
+     "at": [
+      3,
+      3.5
+     ],
+     "size": 1.5,
+     "label": "light",
+     "color": "yellow",
+     "id": "lightRecap",
+     "cue": "light"
+    },
+    {
+     "t": "arrow",
+     "from": [
+      4.5,
+      3.5
+     ],
+     "to": [
+      5.5,
+      3.5
+     ],
+     "label": "trapped",
+     "color": "red",
+     "curve": -0.3,
+     "cue": "traps light"
+    },
+    {
+     "t": "text",
+     "text": "extreme gravity",
+     "at": [
+      6,
+      6
+     ],
+     "size": "l",
+     "color": "red",
+     "align": "center",
+     "cue": "extreme gravity"
+    }
+   ],
+   "pause": 0,
+   "beat": 9
+  }
+ ]
+}

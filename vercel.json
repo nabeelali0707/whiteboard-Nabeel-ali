@@ -1,0 +1,13 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "builds": [
+    {
+      "src": "server.js",
+      "use": "@vercel/node",
+      "config": {
+        "includeFiles": ["index.html", "404.html", "styles.css", "favicon.svg", "src/*.js", "vendor/supabase.js"]
+      }
+    }
+  ],
+  "routes": [{ "src": "/(.*)", "dest": "/server.js" }]
+}

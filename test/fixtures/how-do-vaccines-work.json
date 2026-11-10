@@ -1,0 +1,562 @@
+{
+ "topic": "How do vaccines work?",
+ "title": "How Vaccines Work",
+ "lang": "en",
+ "plan": {
+  "title": "How Vaccines Work",
+  "lang": "en",
+  "goal": "Explain how vaccines train the immune system to fight disease.",
+  "beats": [
+   "Imagine a tiny drill preparing your body's defense force",
+   "Pathogens have unique surface proteins called antigens",
+   "Vaccines contain weakened, dead, or partial pathogens",
+   "Immune system detects antigens and activates B-cells",
+   "B-cells produce specific antibodies to lock onto antigens",
+   "Memory B-cells remain for years after response",
+   "Real pathogen arrives; memory cells react instantly",
+   "Antibodies neutralize threat before you get sick",
+   "Vaccines give safe practice for future battles"
+  ],
+  "terms": [
+   "pathogen",
+   "antigen",
+   "vaccine",
+   "B-cell",
+   "antibody",
+   "memory B-cell"
+  ]
+ },
+ "provider": "openrouter",
+ "generatedAt": "2026-11-07T09:07:51.915Z",
+ "scenes": [
+  {
+   "say": "Imagine a tiny drill preparing your body's defense force.",
+   "clear": true,
+   "draw": [
+    {
+     "t": "text",
+     "text": "How Vaccines Work",
+     "at": [
+      6,
+      0.9
+     ],
+     "size": "xl",
+     "color": "blue",
+     "align": "center",
+     "underline": true
+    },
+    {
+     "t": "icon",
+     "name": "magnifier",
+     "at": [
+      2,
+      3.5
+     ],
+     "size": 2,
+     "label": "tiny drill",
+     "color": "orange",
+     "id": "drill1",
+     "cue": "drill"
+    },
+    {
+     "t": "icon",
+     "name": "shield",
+     "at": [
+      10,
+      3.5
+     ],
+     "size": 2,
+     "label": "defense force",
+     "color": "green",
+     "id": "shield1",
+     "cue": "defense"
+    }
+   ],
+   "pause": 0,
+   "beat": 1
+  },
+  {
+   "say": "A pathogen is a germ that can make you sick and carries unique surface proteins called antigens.",
+   "clear": true,
+   "draw": [
+    {
+     "t": "text",
+     "text": "Pathogen & Antigen",
+     "at": [
+      6,
+      0.9
+     ],
+     "size": "xl",
+     "color": "blue",
+     "align": "center",
+     "underline": true,
+     "cue": "pathogen"
+    },
+    {
+     "t": "circle",
+     "at": [
+      4,
+      3.5
+     ],
+     "r": 1,
+     "label": "pathogen",
+     "color": "red",
+     "id": "pathogen1",
+     "cue": "pathogen"
+    },
+    {
+     "t": "icon",
+     "name": "bolt",
+     "at": [
+      4,
+      2
+     ],
+     "size": 1.5,
+     "label": "antigen",
+     "color": "orange",
+     "id": "antigen1",
+     "cue": "antigens"
+    }
+   ],
+   "pause": 0,
+   "beat": 2
+  },
+  {
+   "say": "A vaccine is a safe version of the pathogen—weakened, dead, or just a piece.",
+   "clear": true,
+   "draw": [
+    {
+     "t": "text",
+     "text": "Vaccine",
+     "at": [
+      6,
+      0.9
+     ],
+     "size": "xl",
+     "color": "blue",
+     "align": "center",
+     "underline": true,
+     "cue": "vaccine"
+    },
+    {
+     "t": "icon",
+     "name": "flask",
+     "at": [
+      3,
+      3.5
+     ],
+     "size": 2,
+     "label": "vaccine",
+     "color": "blue",
+     "id": "vaccine1",
+     "cue": "vaccine"
+    },
+    {
+     "t": "circle",
+     "at": [
+      8,
+      3.5
+     ],
+     "r": 1,
+     "label": "weakened pathogen",
+     "color": "red",
+     "id": "weakPathogen1",
+     "cue": "weakened"
+    },
+    {
+     "t": "arrow",
+     "from": [
+      4.5,
+      3.5
+     ],
+     "to": [
+      7,
+      3.5
+     ],
+     "label": "contains",
+     "color": "blue",
+     "cue": "version"
+    }
+   ],
+   "pause": 0,
+   "beat": 3
+  },
+  {
+   "say": "Your immune system has special cells called B-cells that recognize antigens.",
+   "clear": true,
+   "draw": [
+    {
+     "t": "text",
+     "text": "B-cells",
+     "at": [
+      6,
+      0.9
+     ],
+     "size": "xl",
+     "color": "blue",
+     "align": "center",
+     "underline": true,
+     "cue": "B-cells"
+    },
+    {
+     "t": "icon",
+     "name": "cell",
+     "at": [
+      3,
+      3.5
+     ],
+     "size": 2,
+     "label": "B-cell",
+     "color": "green",
+     "id": "bcell1",
+     "cue": "B-cells"
+    },
+    {
+     "t": "icon",
+     "name": "bolt",
+     "at": [
+      9,
+      3.5
+     ],
+     "size": 1.5,
+     "label": "antigen",
+     "color": "orange",
+     "id": "antigen2",
+     "cue": "antigens"
+    },
+    {
+     "t": "arrow",
+     "from": [
+      4.5,
+      3.5
+     ],
+     "to": [
+      7.5,
+      3.5
+     ],
+     "label": "recognize",
+     "color": "green",
+     "cue": "recognize"
+    }
+   ],
+   "pause": 0,
+   "beat": 4
+  },
+  {
+   "say": "B-cells make proteins called antibodies that lock onto antigens like a key.",
+   "clear": true,
+   "draw": [
+    {
+     "t": "text",
+     "text": "Antibodies",
+     "at": [
+      6,
+      0.9
+     ],
+     "size": "xl",
+     "color": "blue",
+     "align": "center",
+     "underline": true,
+     "cue": "antibodies"
+    },
+    {
+     "t": "icon",
+     "name": "key",
+     "at": [
+      3,
+      3.5
+     ],
+     "size": 2,
+     "label": "antibody",
+     "color": "purple",
+     "id": "antibody1",
+     "cue": "antibodies"
+    },
+    {
+     "t": "icon",
+     "name": "bolt",
+     "at": [
+      9,
+      3.5
+     ],
+     "size": 1.5,
+     "label": "antigen",
+     "color": "orange",
+     "id": "antigen3",
+     "cue": "antigens"
+    },
+    {
+     "t": "arrow",
+     "from": [
+      4.5,
+      3.5
+     ],
+     "to": [
+      7.5,
+      3.5
+     ],
+     "label": "lock",
+     "color": "purple",
+     "cue": "lock"
+    }
+   ],
+   "pause": 0,
+   "beat": 5
+  },
+  {
+   "say": "Some B-cells become memory B-cells that stay for years ready to act fast.",
+   "clear": true,
+   "draw": [
+    {
+     "t": "text",
+     "text": "Memory B-cells",
+     "at": [
+      6,
+      0.9
+     ],
+     "size": "xl",
+     "color": "blue",
+     "align": "center",
+     "underline": true,
+     "cue": "memory B-cells"
+    },
+    {
+     "t": "icon",
+     "name": "cell",
+     "at": [
+      6,
+      3.5
+     ],
+     "size": 2,
+     "label": "memory B-cell",
+     "color": "green",
+     "id": "memBcell1",
+     "cue": "memory B-cells"
+    },
+    {
+     "t": "icon",
+     "name": "clock",
+     "at": [
+      6,
+      5.5
+     ],
+     "size": 1.5,
+     "label": "years",
+     "color": "orange",
+     "id": "clock1",
+     "cue": "years"
+    }
+   ],
+   "pause": 0,
+   "beat": 6
+  },
+  {
+   "say": "When the real pathogen shows up memory B-cells react instantly.",
+   "clear": true,
+   "draw": [
+    {
+     "t": "text",
+     "text": "Real Infection",
+     "at": [
+      6,
+      0.9
+     ],
+     "size": "xl",
+     "color": "blue",
+     "align": "center",
+     "underline": true,
+     "cue": "pathogen"
+    },
+    {
+     "t": "circle",
+     "at": [
+      3,
+      3.5
+     ],
+     "r": 1,
+     "label": "pathogen",
+     "color": "red",
+     "id": "pathogen2",
+     "cue": "pathogen"
+    },
+    {
+     "t": "icon",
+     "name": "cell",
+     "at": [
+      9,
+      3.5
+     ],
+     "size": 2,
+     "label": "memory B-cell",
+     "color": "green",
+     "id": "memBcell2",
+     "cue": "memory B-cells"
+    },
+    {
+     "t": "arrow",
+     "from": [
+      8,
+      3.5
+     ],
+     "to": [
+      4,
+      3.5
+     ],
+     "label": "react",
+     "color": "green",
+     "cue": "react"
+    }
+   ],
+   "pause": 0,
+   "beat": 7
+  },
+  {
+   "say": "They churn out antibodies that neutralize the threat before you feel sick.",
+   "clear": true,
+   "draw": [
+    {
+     "t": "text",
+     "text": "Antibodies Attack",
+     "at": [
+      6,
+      0.9
+     ],
+     "size": "xl",
+     "color": "blue",
+     "align": "center",
+     "underline": true,
+     "cue": "antibodies"
+    },
+    {
+     "t": "icon",
+     "name": "key",
+     "at": [
+      3,
+      3.5
+     ],
+     "size": 2,
+     "label": "antibody",
+     "color": "purple",
+     "id": "antibody2",
+     "cue": "antibodies"
+    },
+    {
+     "t": "circle",
+     "at": [
+      9,
+      3.5
+     ],
+     "r": 1,
+     "label": "pathogen",
+     "color": "red",
+     "id": "pathogen3",
+     "cue": "threat"
+    },
+    {
+     "t": "arrow",
+     "from": [
+      4.5,
+      3.5
+     ],
+     "to": [
+      8,
+      3.5
+     ],
+     "label": "neutralize",
+     "color": "purple",
+     "cue": "neutralize"
+    }
+   ],
+   "pause": 0,
+   "beat": 8
+  },
+  {
+   "say": "Vaccines train memory B-cells to make antibodies for future battles.",
+   "clear": true,
+   "draw": [
+    {
+     "t": "text",
+     "text": "Recap",
+     "at": [
+      6,
+      0.9
+     ],
+     "size": "xl",
+     "color": "blue",
+     "align": "center",
+     "underline": true,
+     "cue": "Vaccines"
+    },
+    {
+     "t": "icon",
+     "name": "flask",
+     "at": [
+      2,
+      3.5
+     ],
+     "size": 2,
+     "label": "vaccine",
+     "color": "blue",
+     "id": "vaccine2",
+     "cue": "Vaccines"
+    },
+    {
+     "t": "icon",
+     "name": "cell",
+     "at": [
+      6,
+      3.5
+     ],
+     "size": 2,
+     "label": "memory B-cell",
+     "color": "green",
+     "id": "memBcell3",
+     "cue": "memory B-cells"
+    },
+    {
+     "t": "icon",
+     "name": "key",
+     "at": [
+      10,
+      3.5
+     ],
+     "size": 2,
+     "label": "antibody",
+     "color": "purple",
+     "id": "antibody3",
+     "cue": "antibodies"
+    },
+    {
+     "t": "arrow",
+     "from": [
+      3.5,
+      3.5
+     ],
+     "to": [
+      5,
+      3.5
+     ],
+     "label": "trains",
+     "color": "blue",
+     "cue": "train"
+    },
+    {
+     "t": "arrow",
+     "from": [
+      7,
+      3.5
+     ],
+     "to": [
+      9,
+      3.5
+     ],
+     "label": "makes",
+     "color": "green",
+     "cue": "make"
+    }
+   ],
+   "pause": 0,
+   "beat": 9
+  }
+ ]
+}

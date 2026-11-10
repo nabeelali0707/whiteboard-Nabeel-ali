@@ -1,0 +1,458 @@
+/* ---------- shared state ---------- */
+const S={scenes:[],title:'',lang:'en',idx:-1,playing:false,paused:false,muted:false,speed:1,token:0,boardIdx:-2,
+  streaming:false,genBusy:false,fBusy:false,fCtl:null,genCtl:null,ins:null,sp:null,voice:null,voices:[],tier:'default',curated:false,
+  llm:'demo',tts:'browser',ttsVoice:'',ttsList:[],audio:null,ttsWarned:false,ids:new Map(),hl:-1,els:[],drawScene:-1,reduce:false,focus:null,plan:null};
+const board=$('board'),layer=$('layer'),defs=$('defs'),pen=$('pen'),penBody=$('penBody');
+const frame=()=>new Promise(r=>requestAnimationFrame(r));
+const sleepRaw=ms=>new Promise(r=>setTimeout(r,ms));
+let fontsOk=false;
+async function fontsReady(){if(fontsOk)return;try{await Promise.race([document.fonts.load('700 34px Caveat'),sleepRaw(1500)])}catch(e){}fontsOk=true}
+
+/* ---------- time: tween honours pause, speed and cancellation ---------- */
+function tween(ms,fn,tok){return new Promise(res=>{let el=0,last=null;
+  function step(t){if(tok!==S.token){res(false);return}
+    if(last==null)last=t;const dt=t-last;last=t;if(!S.paused)el+=dt*S.speed;
+    const p=ms<=0?1:Math.min(1,el/ms);fn(p);if(p>=1)res(true);else requestAnimationFrame(step)}
+  requestAnimationFrame(step)})}
+async function until(cond,tok){while(tok===S.token&&!cond())await frame()}
+
+/* ---------- pen ---------- */
+function penShow(){pen.setAttribute('visibility','visible')}
+function penHide(){pen.setAttribute('visibility','hidden')}
+function penMove(pt,color){pen.setAttribute('transform',`translate(${f1(pt[0])} ${f1(pt[1])})`);if(color&&penBody.getAttribute('fill')!==color)penBody.setAttribute('fill',color)}
+
+/* ---------- wobbly geometry ---------- */
+function wob(p,q,r,amp=1.8){const dx=q[0]-p[0],dy=q[1]-p[1],len=Math.hypot(dx,dy)||1,nx=-dy/len,ny=dx/len;
+  const k=Math.min(amp,len/30)*(r()*2-1);return`Q${PT([(p[0]+q[0])/2+nx*k*2,(p[1]+q[1])/2+ny*k*2])} ${PT(q)}`}
+function smooth(pts){let d='M'+PT(pts[0]);for(let i=0;i<pts.length-1;i++){
+  const p0=pts[Math.max(0,i-1)],p1=pts[i],p2=pts[i+1],p3=pts[Math.min(pts.length-1,i+2)];
+  d+=` C${PT([p1[0]+(p2[0]-p0[0])/6,p1[1]+(p2[1]-p0[1])/6])} ${PT([p2[0]-(p3[0]-p1[0])/6,p2[1]-(p3[1]-p1[1])/6])} ${PT(p2)}`}return d}
+const px=(a,def)=>(Array.isArray(a)&&a.length>=2&&isFinite(a[0])&&isFinite(a[1]))?[clamp(+a[0],.2,11.8)*CELL,clamp(+a[1],.2,6.8)*CELL]:def;
+const colorOf=n=>COLORS[n]||COLORS.ink;
+/* ---------- board map: what is where. Model coordinates are only a first guess and models routinely stack things,
+ * so everything is checked against the board at draw time. Same draw order gives the same layout, so rebuilds match.
+ * ponytail: rectangles only (circle corners count as solid), linear scan, fine for the ~30 items a board holds. */
+let items=[];   // {E,kind:'shape'|'text'|'line',box,orig,graph,pts}
+const hit=(a,b,p=0)=>a[0]<b[2]+p&&a[2]>b[0]-p&&a[1]<b[3]+p&&a[3]>b[1]-p;
+const within=(a,b)=>a[0]>=b[0]&&a[1]>=b[1]&&a[2]<=b[2]&&a[3]<=b[3];
+const inRect=(p,s,g=0)=>p[0]>s[0]-g&&p[0]<s[2]+g&&p[1]>s[1]-g&&p[1]<s[3]+g;
+const shift=(r,dx,dy)=>[r[0]+dx,r[1]+dy,r[2]+dx,r[3]+dy];
+const rectOf=n=>{const b=n.getBBox();return[b.x,b.y,b.x+b.width,b.y+b.height]};
+const textRect=n=>{const r=rectOf(n),h=(r[3]-r[1])*.12;return[r[0],r[1]+h,r[2],r[3]-h]};   // the font box is taller than the ink
+const BOARD=[6,6,W-6,H-6];
+const quadPts=(a,m,b)=>Array.from({length:41},(_,i)=>{const u=i/40,v=1-u;return[v*v*a[0]+2*v*u*m[0]+u*u*b[0],v*v*a[1]+2*v*u*m[1]+u*u*b[1]]});
+function ctrl(a,b,cv){const L=Math.hypot(b[0]-a[0],b[1]-a[1])||1;return[(a[0]+b[0])/2-(b[1]-a[1])/L*cv*L*.5,(a[1]+b[1])/2+(b[0]-a[0])/L*cv*L*.5]}
+function wipe(E){if(!S.dry)E.o.remove();items=items.filter(i=>i.E!==E);   // a dry run (src/verify.js) only forgets it, the picture stays
+  S.els=S.els.filter(x=>x!==E);for(const[k,v]of S.ids)if(v===E)S.ids.delete(k)}
+// a shape got moved? arrows aimed at where it was must follow it
+function follow(p){const m=items.find(i=>i.orig&&(i.E.dx||i.E.dy)&&inRect(p,i.orig,14));return m?[p[0]+m.E.dx,p[1]+m.E.dy]:p}
+function trimEnd(p,q,skip){const L=Math.hypot(q[0]-p[0],q[1]-p[1])||1,at=k=>[p[0]+(q[0]-p[0])*k/L,p[1]+(q[1]-p[1])*k/L];
+  const inside=pt=>items.some(i=>i.kind==='shape'&&!i.graph&&!skip.includes(i)&&inRect(pt,i.box));let k=0;
+  while(k<L*.9&&inside(at(k)))k+=4;return k?at(Math.min(k+8,L*.9)):p}
+// smallest bend that misses everything except what the arrow connects; graphs are excluded because arrows annotate them
+function routeCurve(a,b,cv,owners){const clear=c=>{const pts=quadPts(a,ctrl(a,b,c),b);
+    return pts.every(p=>inRect(p,BOARD))&&!items.some(i=>i.kind!=='line'&&!i.graph&&!owners.includes(i.E)&&pts.some(p=>inRect(p,i.box,5)))};
+  for(const c of[cv,.4,-.4,.8,-.8,1.2,-1.2,1.8,-1.8,2.4,-2.4,3.2,-3.2])if(clear(c))return c;return null}
+// no bend clears it (a shape right beside the start): go around with right angles, entering the target from the side
+function elbow(a,b,owners,target){const vert=Math.abs(b[1]-a[1])>=Math.abs(b[0]-a[0]),A=vert?0:1,B=1-A;
+  const solid=items.filter(i=>i.kind!=='line'&&!i.graph&&!owners.includes(i.E)),line=quadPts(a,[(a[0]+b[0])/2,(a[1]+b[1])/2],b),block=solid.filter(i=>line.some(p=>inRect(p,i.box,5)));
+  if(!block.length)return null;
+  let shapesOnly=false;
+  const clearOf=w=>{const pts=[];for(let k=0;k<3;k++)pts.push(...quadPts(w[k],[(w[k][0]+w[k+1][0])/2,(w[k][1]+w[k+1][1])/2],w[k+1]));
+    return pts.every(p=>inRect(p,BOARD))&&!solid.some(i=>(i.kind==='shape'||!shapesOnly)&&pts.some(p=>inRect(p,i.box,5)))};
+  // crossing a label beats crossing a box, so a second pass only avoids shapes
+  for(const only of[false,true]){shapesOnly=only;for(const s of[Math.min(...block.map(i=>i.box[A]))-16,Math.max(...block.map(i=>i.box[A+2]))+16]){
+    let end=b;if(target&&(s<target[A]||s>target[A+2])){end=[0,0];end[A]=s<target[A]?target[A]-6:target[A+2]+6;end[B]=(target[B]+target[B+2])/2}
+    const p1=[0,0],p2=[0,0];p1[A]=s;p1[B]=a[B];p2[A]=s;p2[B]=end[B];const w=[a,p1,p2,end];if(clearOf(w))return w}}
+  return null}
+function labelFree(r,own,skip){return within(r,BOARD)&&!own.some(p=>inRect(p,r))&&!items.some(i=>!skip.includes(i)&&(i.kind==='line'?i.pts.some(p=>inRect(p,r)):hit(r,i.box)))}
+// what stops E sitting here: text never on text or lines; shapes may only overlap by fully containing or sitting inside
+function blockers(E,dx,dy){const out=[],U=shift(E.u,dx,dy),T=E.t.map(r=>shift(r,dx,dy));
+  for(const i of items){let bad=T.some(r=>i.kind==='line'?(!E.shape&&i.pts.some(p=>inRect(p,r))):i.kind==='text'&&hit(r,i.box,2));
+    if(!bad&&i.kind==='shape')bad=hit(U,i.box,3)&&(E.ds||i.ds||(!within(U,i.box)&&!(E.shape&&within(i.box,U))));   // nesting is fine for boxes, never for a data structure (its box is not a container)
+    if(!bad&&i.kind==='text'&&E.shape)bad=hit(U,i.box,2)&&!within(i.box,U);
+    if(bad)out.push(i)}return out}
+function settle(E,el){E.shape=el.t!=='text';E.ds=DS_KINDS.has(el.t)||el.t==='mascot'||el.t==='bubble';E.u=rectOf(E.g);E.t=E.parts.filter(p=>p.k==='t').map(p=>textRect(p.node));
+  const u=E.u,bx=Math.max(BOARD[0]-u[0],0)+Math.min(BOARD[2]-u[2],0),by=Math.max(BOARD[1]-u[1],0)+Math.min(BOARD[3]-u[3],0);
+  // a new headline replaces the old one, it does not dodge it
+  if(el.t==='text'&&(el.size==='xl'||el.size==='l'||el.underline)&&(u[1]+u[3])/2<=1.7*CELL)for(const i of blockers(E,bx,by))if(i.kind==='text')wipe(i.E);
+  let dx=bx,dy=by,found=false;
+  for(let r=0;r<=320&&!found;r+=16)for(let k=0;k<(r?16:1)&&!found;k++){const a=k*Math.PI/8,x=bx+r*Math.cos(a),y=by+r*Math.sin(a);
+    if(within(shift(u,x,y),BOARD)&&!blockers(E,x,y).length){dx=x;dy=y;found=true}}
+  // no room left anywhere: wipe what is in the way, like a teacher making space
+  // (a mascot or bubble is decoration: it never wipes the lesson, it is left out instead)
+  if(!found){if(el.t==='mascot'||el.t==='bubble'){E.drop=true;return}new Set(blockers(E,bx,by).map(i=>i.E)).forEach(wipe)}
+  E.dx=dx;E.dy=dy;if(dx||dy)E.o.setAttribute('transform','translate('+f1(dx)+' '+f1(dy)+')');
+  if(E.shape)unhideLabels(shift(u,dx,dy),E);
+  if((el.t==='box'||el.t==='circle')&&E.t.length){const U=shift(u,dx,dy),L=shift(E.t[0],dx,dy),inner=items.filter(i=>i.kind!=='line'&&i.E!==E&&within(i.box,U)&&hit(i.box,L,2));   // drawn AROUND something: its own label must not land on it
+    const d=inner.length&&bandShift(L,U,unionR(inner.map(i=>i.box)));const node=d&&(E.parts.find(p=>p.k==='t')||{}).node;
+    if(node){node.style.transform='translate(0px,'+f1(d)+'px)';E.t[0]=shift(E.t[0],0,d)}}
+  for(const r of E.t)items.push({E,kind:'text',box:shift(r,dx,dy)});
+  if(E.shape)items.push({E,kind:'shape',box:shift(u,dx,dy),orig:u,graph:el.t==='graph',ds:E.ds})}
+/* Something drawn INSIDE a labelled box or circle (a globe in the "ocean" circle) would sit on the container's label.
+ * The label moves to the larger free band above or below the new thing, still inside the container. */
+// how far to move label L so it sits in the larger free band of container C above or below the inner thing U; null if neither band fits it
+function bandShift(L,C,U){const h=L[3]-L[1],below=C[3]-U[3],above=U[1]-C[1];if(Math.max(below,above)<h+8)return null;   // ponytail: no room either side, the label stays (the checker will report it)
+  return(below>=above?(U[3]+C[3]-h*.6)/2:(C[1]+h*.6+U[1])/2)-(L[1]+L[3])/2}
+function unhideLabels(U,E){for(let k=0;k<items.length;k++){const i=items[k];if(i.kind!=='text'||i.E===E||!i.E.src||(i.E.src.t!=='box'&&i.E.src.t!=='circle')||!hit(U,i.box,2))continue;
+    const C=items.find(j=>j.E===i.E&&j.kind==='shape');if(!C)continue;
+    const dy=bandShift(i.box,C.box,U);if(dy===null)continue;
+    const node=(i.E.parts.find(p=>p.k==='t')||{}).node;if(!node)continue;
+    if(!S.dry||i.E.o.style.visibility==='hidden'){node.style.transform='translate(0px,'+f1(dy)+'px)'}   // a dry run never touches what is already showing
+    items[k]={...i,box:shift(i.box,0,dy)}}}
+
+/* ---------- part builders (a part is one stroke or one text run that gets revealed) ---------- */
+function newEl(el){const o=svgEl('g'),g=svgEl('g');o.appendChild(g);if(S.dry)o.style.visibility='hidden';layer.appendChild(o);return{o,g,dx:0,dy:0,parts:[],fills:[],anim:el.anim||null,animNode:g,center:[480,280],id:el.id!=null?String(el.id):null,flows:[]}}
+function addPath(E,d,color,o={}){const sc=o.scale||1,tx=o.tx||0,ty=o.ty||0,parent=o.parent||E.g;
+  const node=svgEl('path',{d,fill:'none',stroke:color,'stroke-width':(o.w||4.5)/sc,'stroke-linecap':'round','stroke-linejoin':'round'});
+  parent.appendChild(node);const len=node.getTotalLength()||1;
+  node.style.strokeDasharray=len+' '+(len+10);node.style.strokeDashoffset=len;
+  const part={k:'p',node,len,w:len,color,
+    set(f){if(f>=1){node.style.strokeDasharray='none';node.style.strokeDashoffset=0}else{node.style.strokeDasharray=len+' '+(len+10);node.style.strokeDashoffset=len*(1-f)}},
+    at(f){const p=node.getPointAtLength(len*f);return[tx+sc*p.x,ty+sc*p.y]}};
+  E.parts.push(part);
+  if(o.fill){const fn=svgEl('path',{d,fill:color,stroke:'none','fill-opacity':0});parent.insertBefore(fn,node);E.fills.push(fn)}
+  return part}
+function addDashed(E,d,color,flow){const id='m'+(++uid);
+  const mask=svgEl('mask',{id,maskUnits:'userSpaceOnUse',x:0,y:0,width:W,height:H});
+  const mp=svgEl('path',{d,fill:'none',stroke:'#fff','stroke-width':22});mask.appendChild(mp);defs.appendChild(mask);
+  const node=svgEl('path',{d,fill:'none',stroke:color,'stroke-width':4.5,'stroke-dasharray':'12 12',mask:`url(#${id})`});E.g.appendChild(node);
+  const len=node.getTotalLength()||1;mp.style.strokeDasharray=len+' '+(len+10);mp.style.strokeDashoffset=len;
+  const part={k:'m',node,len,w:len,color,
+    set(f){if(f>=1){node.removeAttribute('mask');mp.style.strokeDashoffset=0}else mp.style.strokeDashoffset=len*(1-f)},
+    at(f){const p=node.getPointAtLength(len*f);return[p.x,p.y]}};
+  E.parts.push(part);if(flow)E.flows.push(node);return part}
+/* Scripts. Caveat covers Latin only, so every script gets its own font stack. Complex scripts (Arabic, Urdu, Hindi) are never split per
+ * letter (that breaks joining), and right-to-left text is anchored and revealed from the right. */
+const RTL_RE=/[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/;
+function scriptOf(s){if(/[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]/.test(s))return/^ur/.test(S.lang||'')?'urdu':'arabic';
+  if(/[\u0590-\u05FF\uFB1D-\uFB4F]/.test(s))return'hebrew';if(/[\u0900-\u097F]/.test(s))return'deva';if(/[\u3040-\u30FF\u3400-\u9FFF\uAC00-\uD7AF]/.test(s))return'cjk';return'latin'}
+const FONT_STACKS={mono:'"Cascadia Mono",Consolas,"SF Mono","DejaVu Sans Mono","Liberation Mono",monospace',latin:'var(--font-hand)',arabic:'"Noto Naskh Arabic","Segoe UI",Tahoma,serif',urdu:'"Noto Nastaliq Urdu","Noto Naskh Arabic","Segoe UI",serif',
+  hebrew:'"Segoe UI","Arial Hebrew",Arial,sans-serif',deva:'Kalam,"Nirmala UI",Mangal,var(--font-hand)',cjk:'"Noto Sans CJK SC","Microsoft YaHei","PingFang SC","Hiragino Sans","Yu Gothic",sans-serif'};
+const FONT_LOAD={arabic:'Noto Naskh Arabic',urdu:'Noto Nastaliq Urdu',deva:'Kalam'};   // web fonts loaded on demand, the rest are system fonts
+async function fontsFor(el){const need=new Map();
+  for(const s of[el.text,el.label,el.xlabel,el.ylabel,el.name,el.say])if(typeof s==='string'){const f=FONT_LOAD[scriptOf(s)];if(f&&!need.has(f))need.set(f,s)}
+  if(need.size)await Promise.race([Promise.all([...need].map(([f,t])=>document.fonts.load('700 34px "'+f+'"',t).catch(()=>0))),sleepRaw(2500)])}
+function addText(E,str,xc,y,size,color,o={}){
+  const sc=o.mono?'mono':scriptOf(str),rtl=sc!=='mono'&&RTL_RE.test(str),node=svgEl('text',{'font-size':size,fill:color,'text-anchor':'start'});
+  node.style.fontFamily=FONT_STACKS[sc];node.style.fontWeight=sc==='mono'?'600':'700';if(sc==='mono')node.style.whiteSpace='pre';   // code keeps its indentation
+  const jr=rng(hashStr(str+size)),ch=Array.from(str);let pj=0;   // per-letter tilt and baseline wobble, seeded so rebuilds look identical
+  if(sc==='latin'){node.setAttribute('rotate',ch.map(()=>f1((jr()-.5)*6)).join(' '));
+    node.setAttribute('dy',ch.map(()=>{const j=(jr()-.5)*size*.07,d=j-pj;pj=j;return f1(d)}).join(' '))}
+  if(rtl){node.setAttribute('direction','rtl');node.style.unicodeBidi='plaintext'}
+  node.textContent=str;(o.parent||E.g).appendChild(node);
+  let w=node.getComputedTextLength?node.getComputedTextLength():0;if(!w||!isFinite(w))w=str.length*size*.42;
+  let x0=o.align==='left'?xc:xc-w/2;if(!o.free)x0=clamp(x0,8,W-8-w);
+  node.setAttribute('x',f1(rtl?x0+w:x0));node.setAttribute('y',f1(y));   // rtl: the start of the text is its right edge
+  const cid='c'+(++uid),cp=svgEl('clipPath',{id:cid}),r=svgEl('rect',{x:f1(rtl?x0+w+6:x0-6),y:f1(y-size*1.1),width:0,height:f1(size*1.6)});
+  cp.appendChild(r);defs.appendChild(cp);node.setAttribute('clip-path',`url(#${cid})`);
+  const cx=x0+w/2,cy=y-size*.3;if(o.rot)node.setAttribute('transform',`rotate(${o.rot} ${f1(cx)} ${f1(cy)})`);
+  const part={k:'t',node,len:w*.9,w:w*.9,color,x0,wd:w,size,
+    set(f){const ww=(w+12)*f;if(rtl)r.setAttribute('x',f1(x0+w+6-Math.max(0,ww)));r.setAttribute('width',f<=0?0:f1(ww));if(f>=1)node.removeAttribute('clip-path');else node.setAttribute('clip-path',`url(#${cid})`)},
+    at(f){let p=[x0+w*(rtl?1-f:f),y-size*.18];if(o.rot){const a=o.rot*Math.PI/180,dx=p[0]-cx,dy=p[1]-cy;p=[cx+dx*Math.cos(a)-dy*Math.sin(a),cy+dx*Math.sin(a)+dy*Math.cos(a)]}return p}};
+  E.parts.push(part);return part}
+function label(E,str,cx,cy,size,color){if(str)addText(E,String(str).slice(0,40),cx,cy+size*.32,size,color)}
+// width a string will take, measured with the real font before anything is drawn
+function textW(str,size){const n=svgEl('text',{'font-size':size});n.style.fontFamily=FONT_STACKS[scriptOf(str)];n.style.fontWeight='700';n.textContent=str;layer.appendChild(n);
+  const w=n.getComputedTextLength();n.remove();return w&&isFinite(w)?w:str.length*size*.42}
+// a label must fit its shape: shrink the text down to 22px, and report the width it still needs (the shape grows to it)
+function fitLabel(str,size,maxW){const w=textW(str,size);if(w<=maxW)return{size,w};const s=Math.max(22,Math.floor(size*maxW/w));return{size:s,w:w*s/size}}
+const wrapWords=(s,max=20,n=3)=>{const out=[];let cur='';for(const x of String(s).split(/\s+/).filter(Boolean)){if(cur&&(cur+' '+x).length>max){out.push(cur);cur=x}else cur=cur?cur+' '+x:x}if(cur)out.push(cur);return out.slice(0,n)};
+/* comic speech bubble centred at c, its tail pointing at tip (a kids'-show staple: the mascot or a thing "talks") */
+function bubbleSize(lines,size=28){return[Math.max(...lines.map(l=>textW(l,size)))+40,lines.length*34+24]}
+function addBubble(E,lines,c,tip,color){const[bw,bh]=bubbleSize(lines),x0=c[0]-bw/2,y0=c[1]-bh/2,x1=x0+bw,y1=y0+bh,rd=16,
+    tx=clamp(tip[0],x0+rd+14,x1-rd-14),ty=clamp(tip[1],y0+rd+12,y1-rd-12),side=tip[1]>y1?'b':tip[1]<y0?'t':tip[0]<x0?'l':tip[0]>x1?'r':'b',T=PT(tip);
+  let d=`M${f1(x0+rd)} ${f1(y0)}`+(side==='t'?` L${f1(tx-12)} ${f1(y0)} L${T} L${f1(tx+12)} ${f1(y0)}`:'')+` L${f1(x1-rd)} ${f1(y0)} Q${f1(x1)} ${f1(y0)} ${f1(x1)} ${f1(y0+rd)}`
+    +(side==='r'?` L${f1(x1)} ${f1(ty-12)} L${T} L${f1(x1)} ${f1(ty+12)}`:'')+` L${f1(x1)} ${f1(y1-rd)} Q${f1(x1)} ${f1(y1)} ${f1(x1-rd)} ${f1(y1)}`
+    +(side==='b'?` L${f1(tx+12)} ${f1(y1)} L${T} L${f1(tx-12)} ${f1(y1)}`:'')+` L${f1(x0+rd)} ${f1(y1)} Q${f1(x0)} ${f1(y1)} ${f1(x0)} ${f1(y1-rd)}`
+    +(side==='l'?` L${f1(x0)} ${f1(ty+12)} L${T} L${f1(x0)} ${f1(ty-12)}`:'')+` L${f1(x0)} ${f1(y0+rd)} Q${f1(x0)} ${f1(y0)} ${f1(x0+rd)} ${f1(y0)} Z`;
+  addPath(E,d,color,{fill:1,w:3.5});lines.forEach((l,i)=>label(E,l,c[0],y0+12+34*(i+.5),28,COLORS.ink))}
+function arrowHead(b,dir,len=20){const n=Math.hypot(dir[0],dir[1])||1,bx=-dir[0]/n,by=-dir[1]/n,ang=28*Math.PI/180;
+  const rot=a=>[b[0]+(bx*Math.cos(a)-by*Math.sin(a))*len,b[1]+(bx*Math.sin(a)+by*Math.cos(a))*len];
+  return`M${PT(rot(ang))} L${PT(b)} L${PT(rot(-ang))}`}
+
+/* ---------- data structures and algorithms: array, list, tree, stack, queue, net (a graph), code ----------
+ * Each is one element made of ordinary parts, so reveal, pen, layout settle and bounding boxes work like for any other element. */
+const DS_KINDS=new Set(['array','list','tree','stack','queue','net','code']);
+const rectD=(r,x0,y0,x1,y1,j=1.8)=>{const jj=()=>(r()*2-1)*j,q=[[x0+jj(),y0+jj()],[x1+jj(),y0+jj()],[x1+jj(),y1+jj()],[x0+jj(),y1+jj()]];let d='M'+PT(q[0]);for(let i=1;i<=4;i++)d+=' '+wob(q[i-1],q[i%4],r,1.6);return d};
+const ringD=(r,cx,cy,rad)=>{const a0=r()*6.28,pts=[];for(let i=0;i<=10;i++){const a=a0+i*2*Math.PI*1.05/10,k=1+(r()-.5)*.05;pts.push([cx+rad*k*Math.cos(a),cy+rad*k*Math.sin(a)])}return smooth(pts)};
+function pointerLabel(E,x,yTop,text,col){addPath(E,`M${PT([x,yTop+26])} L${PT([x,yTop])}`,col,{w:3.5});addPath(E,arrowHead([x,yTop],[0,-1],12),col,{w:3.5});addText(E,text,x,yTop+52,26,col)}
+function buildDS(el,E,r,color){const t=el.t,c=px(el.at,[480,280]);E.center=c;
+  const hl=new Set((Array.isArray(el.hl)?el.hl:[]).map(x=>typeof x==='number'?x:String(x))),HL=COLORS.orange,val=v=>String(v==null?'':v).slice(0,7);
+  const ptrs=()=>{const o=el.ptr&&typeof el.ptr==='object'&&!Array.isArray(el.ptr)?el.ptr:{},by={};for(const k of Object.keys(o).slice(0,8)){const i=Math.round(+o[k]);if(i>=0)(by[i]||(by[i]=[])).push(String(k).slice(0,6))}return by};
+  if(t==='array'){const items=(Array.isArray(el.items)?el.items:[]).slice(0,12);if(!items.length){E.g.remove();return null}
+    const n=items.length,cw=Math.min(1,10.4/n)*CELL,ch=Math.min(.95*CELL,cw),x0=c[0]-n*cw/2,y0=c[1]-ch/2;
+    E.array={n,cw,ch,x0,y0,range:[0,n-1],probe:null};
+    items.forEach((v,i)=>{const on=hl.has(i),col=on?HL:color;addPath(E,rectD(r,x0+i*cw+2,y0,x0+(i+1)*cw-2,y0+ch),col,{fill:on?1:0,w:4});addText(E,val(v),x0+(i+.5)*cw,y0+ch/2+11,Math.min(34,cw*.42),col)});
+    if(el.indices!==false)items.forEach((_,i)=>addText(E,String(i),x0+(i+.5)*cw,y0+ch+26,24,COLORS.ink));
+    const by=ptrs();for(const i in by)if(+i<n)pointerLabel(E,x0+(+i+.5)*cw,y0+ch+(el.indices===false?10:36),by[i].join(','),COLORS.red);
+    return E}
+  if(t==='list'){const items=(Array.isArray(el.items)?el.items:[]).slice(0,7);if(!items.length){E.g.remove();return null}
+    const n=items.length,gap=44,end=el.null===false?0:84,nw=Math.min(92,(860-end-(n-1)*gap)/n),nh=.85*CELL,tot=n*nw+(n-1)*gap+end,x0=c[0]-tot/2,y0=c[1]-nh/2,dbl=!!el.double;
+    items.forEach((v,i)=>{const on=hl.has(i),col=on?HL:color,xa=x0+i*(nw+gap);addPath(E,rectD(r,xa,y0,xa+nw,y0+nh),col,{fill:on?1:0,w:4});addText(E,val(v),xa+nw/2,y0+nh/2+11,30,col);
+      if(i<n-1||end){const x1=xa+nw,x2=x1+gap+(i===n-1?end-34:0),yy=c[1]-(dbl?8:0);addPath(E,`M${PT([x1,yy])} L${PT([x2,yy])}`,COLORS.ink,{w:3.5});addPath(E,arrowHead([x2,yy],[1,0],13),COLORS.ink,{w:3.5});
+        if(dbl&&i<n-1){addPath(E,`M${PT([x2,c[1]+10])} L${PT([x1,c[1]+10])}`,COLORS.ink,{w:3.5});addPath(E,arrowHead([x1,c[1]+10],[-1,0],13),COLORS.ink,{w:3.5})}}});
+    if(end)addText(E,'null',x0+tot-26,c[1]+10,26,COLORS.ink);
+    const by=ptrs();for(const i in by)if(+i<n){const xa=x0+(+i)*(nw+gap)+nw/2,yTop=y0-70;addText(E,by[i].join(','),xa,yTop,26,COLORS.red);addPath(E,`M${PT([xa,yTop+8])} L${PT([xa,y0-6])}`,COLORS.red,{w:3.5});addPath(E,arrowHead([xa,y0-6],[0,1],12),COLORS.red,{w:3.5})}
+    return E}
+  if(t==='tree'){const arr=(Array.isArray(el.nodes)?el.nodes:[]).slice(0,15);if(!arr.length||arr[0]==null){E.g.remove();return null}
+    const pos={};let k=0;const walk=(i,d)=>{if(i>=arr.length||arr[i]==null)return;walk(2*i+1,d+1);pos[i]={x:k++,d};walk(2*i+2,d+1)};walk(0,0);   // in-order index gives x, depth gives y
+    const n=k,maxD=Math.max(...Object.values(pos).map(p=>p.d)),dx=clamp(9.6/n,.7,1.25)*CELL,dy=clamp(4.2/Math.max(maxD,1),.95,1.3)*CELL,rad=Math.min(.4*CELL,dx*.42),x0=c[0]-(n-1)*dx/2,y0=c[1]-maxD*dy/2;
+    const at=i=>[x0+pos[i].x*dx,y0+pos[i].d*dy];
+    for(const i in pos)for(const j of[2*i+1,2*i+2])if(pos[j]){const a=at(i),b=at(j),L=Math.hypot(b[0]-a[0],b[1]-a[1])||1,u=[(b[0]-a[0])/L,(b[1]-a[1])/L];
+      addPath(E,`M${PT([a[0]+u[0]*rad,a[1]+u[1]*rad])} L${PT([b[0]-u[0]*rad,b[1]-u[1]*rad])}`,COLORS.ink,{w:3.5})}
+    for(const i in pos){const p=at(i),on=hl.has(+i),col=on?HL:color;addPath(E,ringD(r,p[0],p[1],rad),col,{fill:on?1:0,w:4});addText(E,val(arr[i]),p[0],p[1]+rad*.36,Math.min(30,rad*1.05),col)}
+    return E}
+  if(t==='stack'||t==='queue'){const items=(Array.isArray(el.items)?el.items:[]).slice(0,8);if(!items.length){E.g.remove();return null}const n=items.length;
+    if(t==='stack'){const cw=1.7*CELL,ch=Math.min(.8*CELL,4.8*CELL/n),y0=c[1]+n*ch/2,x0=c[0]-cw/2;
+      items.forEach((v,i)=>{const on=hl.has(i),col=on?HL:color,ya=y0-(i+1)*ch;addPath(E,rectD(r,x0,ya+2,x0+cw,ya+ch-2),col,{fill:on?1:0,w:4});addText(E,val(v),c[0],ya+ch/2+11,32,col)});
+      const ty=y0-n*ch+ch/2;addText(E,'top',x0+cw+62,ty+9,28,COLORS.red);addPath(E,`M${PT([x0+cw+30,ty])} L${PT([x0+cw+6,ty])}`,COLORS.red,{w:3.5});addPath(E,arrowHead([x0+cw+6,ty],[-1,0],12),COLORS.red,{w:3.5});
+      return E}
+    const cw=Math.min(1.2*CELL,9.6*CELL/n),ch=.85*CELL,x0=c[0]-n*cw/2,y0=c[1]-ch/2;
+    items.forEach((v,i)=>{const on=hl.has(i),col=on?HL:color;addPath(E,rectD(r,x0+i*cw+2,y0,x0+(i+1)*cw-2,y0+ch),col,{fill:on?1:0,w:4});addText(E,val(v),x0+(i+.5)*cw,y0+ch/2+11,32,col)});
+    pointerLabel(E,x0+cw/2,y0+ch+8,'front',COLORS.red);pointerLabel(E,x0+(n-.5)*cw,y0+ch+8,n===1?'front, rear':'rear',COLORS.red);return E}
+  if(t==='net'){const nodes=(Array.isArray(el.nodes)?el.nodes:[]).slice(0,10).map(v=>String(v).slice(0,4));if(!nodes.length){E.g.remove();return null}
+    const edges=(Array.isArray(el.edges)?el.edges:[]).slice(0,22).filter(x=>Array.isArray(x)&&nodes.includes(String(x[0]))&&nodes.includes(String(x[1])));
+    const n=nodes.length,R=clamp(+el.r||2.1,1,2.8)*CELL,nr=.36*CELL,P={};
+    nodes.forEach((v,i)=>{const a=-Math.PI/2+i*2*Math.PI/n;P[v]=n===1?c:n===2?[c[0]+(i?1:-1)*R*.8,c[1]]:[c[0]+R*1.45*Math.cos(a),c[1]+R*.92*Math.sin(a)]});
+    for(const x of edges){const a=P[String(x[0])],b=P[String(x[1])],L=Math.hypot(b[0]-a[0],b[1]-a[1])||1,u=[(b[0]-a[0])/L,(b[1]-a[1])/L],s=[a[0]+u[0]*nr,a[1]+u[1]*nr],f=[b[0]-u[0]*(nr+(el.directed?3:0)),b[1]-u[1]*(nr+(el.directed?3:0))];
+      addPath(E,`M${PT(s)} L${PT(f)}`,COLORS.ink,{w:3.5});if(el.directed)addPath(E,arrowHead(f,u,15),COLORS.ink,{w:3.5});
+      if(x[2]!=null)addText(E,val(x[2]),(a[0]+b[0])/2-u[1]*20,(a[1]+b[1])/2+u[0]*20+9,26,COLORS.purple)}
+    nodes.forEach(v=>{const p=P[v],on=hl.has(v),col=on?HL:color;addPath(E,ringD(r,p[0],p[1],nr),col,{fill:on?1:0,w:4});addText(E,v,p[0],p[1]+10,v.length>2?22:28,col)});
+    return E}
+  if(t==='code'){const lines=(Array.isArray(el.lines)?el.lines:[]).slice(0,9).map(s=>String(s).slice(0,34));if(!lines.length){E.g.remove();return null}
+    const size=26,lh=36,w=Math.max(...lines.map(s=>s.length))*size*.6+36,h=lines.length*lh+22,x0=c[0]-w/2,y0=c[1]-h/2,mark=Number.isInteger(+el.mark)&&el.mark!==null?+el.mark:-1;
+    addPath(E,rectD(r,x0,y0,x0+w,y0+h,2.4),COLORS.ink,{fill:1,w:3});   // the card
+    if(mark>=0&&mark<lines.length)addPath(E,rectD(r,x0+8,y0+11+mark*lh,x0+w-8,y0+11+(mark+1)*lh,1),HL,{fill:1,w:3});
+    lines.forEach((s,i)=>addText(E,s,x0+18,y0+11+i*lh+lh*.72,size,COLORS.ink,{align:'left',mono:1,free:1}));
+    return E}
+  E.g.remove();return null}
+
+/* ---------- element builders ---------- */
+const CURVES={line:t=>t,square:t=>t*t,sine:t=>.5+.42*Math.sin(4*Math.PI*t),parabola:t=>(2*t-1)**2,exp:t=>(Math.exp(3*t)-1)/(Math.exp(3)-1),
+  decay:t=>Math.exp(-3*t),step:t=>1/(1+Math.exp(-40*(t-.5))),bell:t=>Math.exp(-(((t-.5)/.17)**2)/2),sigmoid:t=>1/(1+Math.exp(-10*(t-.5)))};
+const PATH_OK=/^[MmLlHhVvCcSsQqTtAaZz0-9eE.,\s-]+$/;
+function buildEl(el){
+  const seed=hashStr(JSON.stringify(el)),r=rng(seed),E=newEl(el),color=colorOf(el.color),t=el.t;
+  const cell=n=>n*CELL;
+  if(DS_KINDS.has(t))return buildDS(el,E,r,color);
+  if(t==='text'){const c=px(el.at,[480,280]),size=SIZES[el.size]||SIZES.m,str=String(el.text||'').slice(0,60);if(!str){E.g.remove();return null}
+    E.center=c;const p=addText(E,str,c[0],c[1]+size*.32,size,color,{align:el.align==='left'?'left':'center'});
+    if(el.underline)addPath(E,`M${PT([p.x0,c[1]+size*.32+12])} ${wob([p.x0,c[1]+size*.32+12],[p.x0+p.wd,c[1]+size*.32+9],r,3)}`,color,{w:4});
+    return E}
+  if(t==='box'||t==='circle'){const c=px(el.at,[480,280]);E.center=c;let d,lbl=el.label!=null&&el.label!==''?String(el.label).slice(0,40):'',ls;
+    if(t==='box'){let w=clamp(+el.w||2,.4,11)*CELL;const h=clamp(+el.h||1.2,.4,6.5)*CELL;ls=lbl.length<=2?46:w<150?30:34;
+      if(lbl){const f=fitLabel(lbl,ls,w-24);ls=f.size;w=Math.min(11*CELL,Math.max(w,f.w+28))}   // the label always fits inside
+      const x0=c[0]-w/2,y0=c[1]-h/2,x1=c[0]+w/2,y1=c[1]+h/2,j=()=>(r()*2-1)*2.2;
+      const q=[[x0+j(),y0+j()],[x1+j(),y0+j()],[x1+j(),y1+j()],[x0+j(),y1+j()]];d='M'+PT(q[0]);
+      for(let i=1;i<=4;i++)d+=' '+wob(q[i-1],q[i%4],r,2.2);d+=' L'+PT([q[0][0]+(q[1][0]-q[0][0])*.05,q[0][1]])}
+    else{let rr=clamp(+el.r||1,.3,3.5)*CELL;ls=lbl.length<=2?46:rr<70?28:34;const a0=r()*6.28,n=10,pts=[];
+      if(lbl){const f=fitLabel(lbl,ls,rr*1.7-10);ls=f.size;rr=Math.min(3.5*CELL,Math.max(rr,(f.w+14)/1.7))}   // a chord near the middle is about 1.7 r wide
+      for(let i=0;i<=n;i++){const a=a0+i*(2*Math.PI*1.06/n),k=1+(r()-.5)*.06;pts.push([c[0]+rr*k*Math.cos(a),c[1]+rr*k*Math.sin(a)])}
+      d=smooth(pts)}
+    addPath(E,d,color,{fill:1});if(lbl)label(E,lbl,c[0],c[1],ls,color);return E}
+  if(t==='bubble'){const lines=wrapWords(String(el.text||el.label||'').slice(0,70));if(!lines.length){E.g.remove();return null}
+    const c=px(el.at,[700,140]),to=px(el.to,null),[bw,bh]=bubbleSize(lines);E.center=c;
+    let tip=[c[0]-bw*.25,c[1]+bh/2+34];   // no target: the tail points down-left
+    if(to){const v=[to[0]-c[0],to[1]-c[1]],L=Math.hypot(v[0],v[1])||1,k=Math.min((bw/2)/(Math.abs(v[0])||1e-6),(bh/2)/(Math.abs(v[1])||1e-6)),edge=k*L;
+      tip=L<=edge+8?to:[c[0]+v[0]/L*Math.min(L,edge+38),c[1]+v[1]/L*Math.min(L,edge+38)]}
+    addBubble(E,lines,c,tip,color);return E}
+  if(t==='mascot'){const c=px(el.at,[110,450]),size=clamp(+el.size||2,1.2,3)*CELL,sc=size/100,tx=c[0]-size/2,ty=c[1]-size/2;E.center=c;
+    const a=svgEl('g'),shape=svgEl('g',{transform:`translate(${f1(tx)} ${f1(ty)}) scale(${f1(sc*1000)/1000})`});E.g.appendChild(a);a.appendChild(shape);E.animNode=a;
+    MASCOT(String(el.mood||'happy')).forEach(s=>addPath(E,s.d,colorOf(s.c),{parent:shape,scale:sc,tx,ty,fill:s.fill,w:4.2}));
+    const lines=el.say?wrapWords(String(el.say).slice(0,60),18,2):[];
+    if(lines.length){const[bw,bh]=bubbleSize(lines),right=c[0]+size*.45+bw<W-10,bc=[right?c[0]+size*.45+bw/2:c[0]-size*.45-bw/2,Math.max(bh/2+10,c[1]-size*.55-bh/2+20)];
+      addBubble(E,lines,bc,[c[0]+(right?1:-1)*size*.28,c[1]-size*.3],color)}
+    if(!el.anim)E.anim='bob';return E}
+  if(t==='tag'){const T=px(el.to,null)||px(el.at,[480,280]),str=String(el.text||el.label||'').slice(0,24);if(!str){E.g.remove();return null}
+    // a label with a leader line to one part of a drawing; the text goes in the first free spot near where it was asked for
+    const size=28,tw=textW(str,size),hh=20,want=px(el.at,null)||[T[0]+2.2*CELL,T[1]-1.2*CELL],box=p=>[p[0]-tw/2-6,p[1]-hh,p[0]+tw/2+6,p[1]+hh],cands=[want];
+    for(const d of[1.5,2.1,2.8,3.6])for(let k=0;k<8;k++){const a=-Math.PI/4-k*Math.PI/4;cands.push([T[0]+Math.cos(a)*d*CELL,T[1]+Math.sin(a)*d*CELL*.75])}
+    let P=cands.find(p=>labelFree(box(p),[],[]))||want;P=[clamp(P[0],tw/2+14,W-tw/2-14),clamp(P[1],28,H-22)];
+    const v=[T[0]-P[0],T[1]-P[1]],k=Math.min((tw/2+8)/(Math.abs(v[0])||1e-6),(hh+4)/(Math.abs(v[1])||1e-6)),st=[P[0]+v[0]*Math.min(k,1),P[1]+v[1]*Math.min(k,1)];E.center=P;
+    addPath(E,`M${PT(T)} l0.1 0`,color,{w:10});   // the dot on the part
+    if(Math.hypot(st[0]-T[0],st[1]-T[1])>10){addPath(E,`M${PT(T)} ${wob(T,st,r,1.5)}`,color,{w:3});E.lpts=quadPts(T,[(T[0]+st[0])/2,(T[1]+st[1])/2],st).slice(4)}   // the first points sit on the part itself
+    label(E,str,P[0],P[1],size,color);
+    for(const p of E.parts)if(p.k==='t')items.push({E,kind:'text',box:textRect(p.node)});if(E.lpts)items.push({E,kind:'line',pts:E.lpts});
+    return E}
+  if(t==='arrow'||t==='line'){let a=px(el.from,[320,280]),b=px(el.to,[640,280]),cv=clamp(+el.curve||0,-1.2,1.2),skip=[],way=null;
+    if(t==='arrow'){a=follow(a);b=follow(b);const a0=a,b0=b;   // "line" is left alone: diameters and radii start inside shapes on purpose
+      skip=items.filter(i=>i.kind==='shape'&&inRect(a0,i.box)&&inRect(b0,i.box));   // both ends inside one box: it is a container
+      a=trimEnd(a0,b0,skip);b=trimEnd(b0,a,skip);
+      if(Math.hypot(b[0]-a[0],b[1]-a[1])>=8){const owners=items.filter(i=>i.box&&(inRect(a0,i.box,14)||inRect(b0,i.box,14))).map(i=>i.E),c=routeCurve(a,b,cv,owners);
+        if(c!==null)cv=c;else{const tg=items.find(i=>i.kind==='shape'&&!i.graph&&inRect(b0,i.box,14));way=elbow(a,b,owners,tg&&tg.box);if(way){cv=0;b=way[3]}}}}
+    const len=Math.hypot(b[0]-a[0],b[1]-a[1])||1;
+    if(len<8){E.g.remove();return null}
+    let nx=-(b[1]-a[1])/len,ny=(b[0]-a[0])/len;const m=[(a[0]+b[0])/2+nx*cv*len*.5,(a[1]+b[1])/2+ny*cv*len*.5];
+    const d=way?'M'+way.map(PT).join(' L'):cv?`M${PT(a)} Q${PT(m)} ${PT(b)}`:`M${PT(a)} ${wob(a,b,r,2)}`;E.center=[(a[0]+b[0])/2,(a[1]+b[1])/2];E.pts=quadPts(a,cv?m:E.center,b);
+    if(way){E.center=[(way[1][0]+way[2][0])/2,(way[1][1]+way[2][1])/2];E.pts=[];for(let k=0;k<3;k++)E.pts.push(...quadPts(way[k],[(way[k][0]+way[k+1][0])/2,(way[k][1]+way[k+1][1])/2],way[k+1]))}
+    if(el.dash||el.flow)addDashed(E,d,color,!!el.flow);else addPath(E,d,color);
+    if(t==='arrow')addPath(E,arrowHead(b,way?[b[0]-way[2][0],b[1]-way[2][1]]:cv?[b[0]-m[0],b[1]-m[1]]:[b[0]-a[0],b[1]-a[1]]),color);
+    if(el.label){if(ny>0.15){nx=-nx;ny=-ny}if(Math.abs(ny)<=.15&&nx<0){nx=-nx}
+      if(Math.abs(nx)>.5){if(el.side==='left'&&nx>0)nx=-nx;else if(el.side==='right'&&nx<0)nx=-nx}
+      const mid=cv?[.25*a[0]+.5*m[0]+.25*b[0],.25*a[1]+.5*m[1]+.25*b[1]]:E.center;
+      const lw=Math.min(String(el.label).length,40)*12+10,tx=(b[0]-a[0])/len,ty=(b[1]-a[1])/len;let lx=mid[0]+nx*44,ly=mid[1]+ny*34;
+      // usual spot, other side, farther out, then slid along the arrow; first one that touches nothing wins
+      search:for(const along of[0,.25,-.25,.4,-.4,.5,-.5])for(const[s,d]of[[1,1],[-1,1],[1,1.8],[-1,1.8],[1,2.6],[-1,2.6]]){
+        const x=mid[0]+tx*along*len+nx*44*s*d,y=mid[1]+ty*along*len+ny*34*s*d;if(labelFree([x-lw/2,y-16,x+lw/2,y+16],E.pts,skip)){lx=x;ly=y;break search}}
+      label(E,el.label,lx,ly,28,color);for(const p of E.parts)if(p.k==='t')items.push({E,kind:'text',box:textRect(p.node)})}
+    items.push({E,kind:'line',pts:E.pts});
+    return E}
+  /* a wave with a chosen number of cycles: short blue light vs long red light, high vs low pitch. A graph's sine has one fixed shape. */
+  if(t==='wave'){const c=px(el.at,[480,280]),w=clamp(+el.w||4,1,10)*CELL,amp=clamp(+el.amp||.5,.15,1.5)*CELL,cyc=clamp(+el.cycles||3,.5,14),x0=c[0]-w/2,n=Math.max(48,Math.round(cyc*28));E.center=c;
+    let d='';for(let i=0;i<=n;i++){const u=i/n;d+=(i?'L':'M')+PT([x0+w*u,c[1]-amp*Math.sin(2*Math.PI*cyc*u)])+' '}
+    addPath(E,d,color,{w:5});if(el.arrow)addPath(E,arrowHead([x0+w+16,c[1]],[1,0],16),color,{w:4.5});   // arrow: the wave travels to the right
+    if(el.label)label(E,el.label,c[0],c[1]+amp+30,28,color);return E}
+  if(t==='graph'){const c=px(el.at,[480,280]),w=clamp(+el.w||4,1.5,10)*CELL,h=clamp(+el.h||3,1.2,5.5)*CELL,ox=c[0]-w/2,oy=c[1]+h/2;E.center=c;
+    addPath(E,`M${PT([ox,oy-h])} L${PT([ox,oy])} L${PT([ox+w,oy])}`,COLORS.ink,{w:4});
+    addPath(E,`M${PT([ox-7,oy-h+12])} L${PT([ox,oy-h])} L${PT([ox+7,oy-h+12])} M${PT([ox+w-12,oy-7])} L${PT([ox+w,oy])} L${PT([ox+w-12,oy+7])}`,COLORS.ink,{w:4});
+    const fn=Object.hasOwn(CURVES,el.curve)?CURVES[el.curve]:CURVES.line;
+    const point=u=>[ox+w*u,oy-h*clamp(fn(u),0,1)];E.graph={point,top:oy-h,bottom:oy};
+    let d='';for(let i=0;i<=60;i++)d+=(i?'L':'M')+PT(point(i/60))+' ';
+    addPath(E,d,color,{w:5});
+    if(el.xlabel)addText(E,String(el.xlabel).slice(0,24),ox+w/2,oy+38,26,COLORS.ink);
+    if(el.ylabel)addText(E,String(el.ylabel).slice(0,24),ox-18,oy-h/2+8,26,COLORS.ink,{rot:-90,free:1});
+    return E}
+  if(t==='icon'||t==='path'){const c=px(el.at,[480,280]),size=clamp(+el.size||2,.5,6)*CELL,sc=size/100,tx=c[0]-size/2,ty=c[1]-size/2;E.center=c;
+    let specs;
+    if(t==='path'){const ds=(Array.isArray(el.d)?el.d:[el.d]).map(s=>typeof s==='string'?{d:s}:s&&typeof s.d==='string'?{d:s.d,c:s.c,fill:s.fill}:null).filter(s=>s&&PATH_OK.test(s.d)).slice(0,10);
+      if(!ds.length){E.g.remove();return null}specs=ds}   // model-drawn icon: up to 10 strokes, each its own colour
+    else{const mk=ICONS[String(el.name)];specs=mk?mk():null}
+    if(!specs){const rr=Math.max(size/2,40),pts=[];for(let i=0;i<=10;i++){const a=i*2*Math.PI*1.05/10;pts.push([c[0]+rr*Math.cos(a),c[1]+rr*Math.sin(a)])}
+      addPath(E,smooth(pts),color,{fill:1});label(E,el.label||el.name,c[0],c[1],28,color);return E}
+    const a=svgEl('g'),shape=svgEl('g',{transform:`translate(${f1(tx)} ${f1(ty)}) scale(${f1(sc*1000)/1000})`});E.g.appendChild(a);a.appendChild(shape);E.animNode=a;
+    specs.forEach(s=>addPath(E,s.d,s.c?colorOf(s.c):color,{parent:shape,scale:sc,tx,ty,fill:s.fill,w:4.2}));
+    if(el.label)label(E,el.label,c[0],c[1]+size/2+26,28,color);return E}
+  E.g.remove();return null}
+
+/* ---------- bounding boxes in board pixels, for the layout checker (src/layout.js, src/verify.js) ---------- */
+function boardRect(n){const r=n.getBoundingClientRect(),m=board.getScreenCTM();if(!m||!(r.width||r.height))return null;
+  return[(r.left-m.e)/m.a,(r.top-m.f)/m.d,(r.right-m.e)/m.a,(r.bottom-m.f)/m.d]}
+const unionR=rs=>{rs=rs.filter(Boolean);return rs.length?[Math.min(...rs.map(r=>r[0])),Math.min(...rs.map(r=>r[1])),Math.max(...rs.map(r=>r[2])),Math.max(...rs.map(r=>r[3]))]:null};
+/* E.bbox = the shape (for text: the text), E.labelBox = a label that sits outside the shape, E.fontSize = smallest text on it */
+function measure(E){const el=E.src;if(!el||el.t==='highlight')return;
+  const txt=E.parts.filter(p=>p.k==='t'),oth=E.parts.filter(p=>p.k!=='t'),tr=unionR(txt.map(p=>{const r=boardRect(p.node);if(!r)return r;const h=(r[3]-r[1])*.12;return[r[0],r[1]+h,r[2],r[3]-h]})),   // the font box is taller than the ink (same 12% as textRect)
+   sr=unionR(oth.map(p=>boardRect(p.node)));
+  E.kind=el.t==='tag'?'line':el.t;E.scene=S.drawScene;E.bbox=el.t==='text'?tr:DS_KINDS.has(el.t)?unionR([sr,tr]):(sr||tr);E.labelBox=el.t==='text'||!sr||el.t==='box'||el.t==='circle'||el.t==='bubble'||el.t==='mascot'||DS_KINDS.has(el.t)?null:tr;   // a tag is checked like a line: its leader may cross the drawing it points into   // a data structure's labels belong to it   // a box or circle label is inside the shape
+  E.fontSize=txt.length?Math.min(...txt.map(p=>p.size||99)):0;
+  if(E.bbox&&!S.els.includes(E))S.els.push(E)}
+
+/* a transparent rectangle over each finished element: click it to ask about that part of the board (src/quiz.js) */
+function addHit(E){if(S.dry||E.hit||!E.bbox||!E.src||E.src.t==='highlight')return;const b=unionR([E.bbox,E.labelBox]);
+  E.hit=svgEl('rect',{x:f1(b[0]-E.dx-4),y:f1(b[1]-E.dy-4),width:f1(b[2]-b[0]+8),height:f1(b[3]-b[1]+8),fill:'transparent',class:'hit'});E.o.appendChild(E.hit)}
+
+/* ---------- reveal, finish, animate ---------- */
+function totalW(E){return E.parts.reduce((s,p)=>s+p.w,0)||1}
+function applyEl(E,p){const tot=totalW(E);let acc=0;
+  for(const part of E.parts){const a=acc/tot,b=(acc+part.w)/tot;part.set(clamp((p-a)/((b-a)||1),0,1));acc+=part.w}
+  for(const fn of E.fills)fn.setAttribute('fill-opacity',f1(.2*clamp((p-.55)/.45,0,1)*100)/100)}
+function penAtEl(E,p){const tot=totalW(E);let acc=0;
+  for(const part of E.parts){const a=acc/tot,b=(acc+part.w)/tot;if(p<=b||part===E.parts[E.parts.length-1]){const q=part.at(clamp((p-a)/((b-a)||1),0,1));return{pt:[q[0]+E.dx,q[1]+E.dy],color:part.color}}acc+=part.w}return null}
+function startAnim(E,anim){const cls={spin:'a-spin',bob:'a-bob',pulse:'a-pulse',flash:'a-flash',pop:'a-pop'}[anim];if(!cls)return;
+  E.animNode.style.transformBox='view-box';E.animNode.style.transformOrigin=`${f1(E.center[0])}px ${f1(E.center[1])}px`;E.animNode.classList.add(cls)}
+function finishEl(E){applyEl(E,1);measure(E);addHit(E);if(S.kid&&!S.dry&&E.src&&/^(icon|path|mascot|bubble)$/.test(E.src.t)&&!E.anim)startAnim(E,'pop');   // kids: each picture lands with a little bounce
+ E.flows.forEach(n=>n.classList.add('flow'));if(E.anim)startAnim(E,E.anim);if(E.id)S.ids.set(E.id,E)}
+/* hand-drawn ring around an existing element, like a teacher circling what matters */
+function ringEl(el){const T=S.ids.get(String(el.target));if(!T)return null;const b=T.g.getBBox();if(!b.width&&!b.height)return null;
+  const r=rng(hashStr(JSON.stringify(el))),cx=b.x+b.width/2+T.dx,cy=b.y+b.height/2+T.dy,rx=b.width/2*1.2+16,ry=b.height/2*1.2+14,a0=r()*6.28,pts=[];
+  for(let i=0;i<=10;i++){const a=a0+i*2*Math.PI*1.07/10,k=1+(r()-.5)*.08;pts.push([cx+rx*k*Math.cos(a),cy+ry*k*Math.sin(a)])}
+  const E=newEl({});E.center=[cx,cy];addPath(E,smooth(pts),colorOf(el.color||'orange'),{w:5});return E}
+
+async function animateArray(el,tok,instant){
+  const E=S.ids.get(String(el.target)),a=E&&E.array;if(!a||S.dry||!Array.isArray(el.range))return;
+  const [lo,hi]=el.range,valid=i=>Number.isInteger(i)&&i>=0&&i<a.n;
+  if(!valid(lo)||!valid(hi)||lo>hi)return;
+  const probe=valid(el.probe)&&el.probe>=lo&&el.probe<=hi?el.probe:null;
+  const {cw,ch,x0,y0,range}=a;
+  if(!a.band){
+    a.band=svgEl('rect',{y:y0+4,height:ch-8,rx:6,fill:COLORS.blue,'fill-opacity':.14,'pointer-events':'none'});
+    a.cursor=svgEl('rect',{y:y0+5,width:cw-12,height:ch-10,rx:5,fill:'none','stroke-width':5,'pointer-events':'none'});
+    E.g.prepend(a.band);E.g.append(a.cursor);
+  }
+  a.cursor.setAttribute('visibility',probe===null?'hidden':'visible');
+  a.cursor.setAttribute('stroke',el.found===true?COLORS.green:COLORS.orange);
+  const show=p=>{
+    const left=range[0]+(lo-range[0])*p,right=range[1]+(hi-range[1])*p;
+    a.band.setAttribute('x',x0+left*cw+4);a.band.setAttribute('width',(right-left+1)*cw-8);
+    if(probe!==null){
+      const from=a.lastProbe??probe;
+      a.cursor.setAttribute('x',x0+(from+(probe-from)*p)*cw+6);
+      a.cursor.setAttribute('opacity',a.probe===null?p:1);
+    }
+  };
+  show(0);
+  if(!instant&&!S.reduce&&!await tween(1500,p=>show(p*p*(3-2*p)),tok))return;
+  show(1);a.range=[lo,hi];a.probe=probe;if(probe!==null)a.lastProbe=probe;
+}
+
+async function animateSecant(el,tok,instant){
+  const E=S.ids.get(String(el.target)),g=E&&E.graph;
+  const {from,to}=el,valid=x=>Number.isFinite(x)&&x>=0&&x<=1;
+  if(!g||S.dry||!valid(from)||!valid(to))return;
+  const [x,y]=g.point(from);
+  if(!g.line){
+    g.line=svgEl('line',{stroke:COLORS.orange,'stroke-width':4,'pointer-events':'none'});
+    g.dots=[COLORS.blue,COLORS.orange].map(fill=>svgEl('circle',{fill,r:8,stroke:'#fff','stroke-width':2,'pointer-events':'none'}));
+    E.g.append(g.line,...g.dots);
+  }
+  const start=g.to??to;
+  const show=p=>{
+    const u=start+(to-start)*p,[bx,by]=g.point(u);
+    const [ax,ay]=g.point(Math.max(0,from-.001)),[cx,cy]=g.point(Math.min(1,from+.001));
+    const slope=Math.abs(bx-x)<.01?(cy-ay)/(cx-ax):(by-y)/(bx-x);
+    const end=u=>{const [px]=g.point(u),py=y+(px-x)*slope,edge=clamp(py,g.top,g.bottom);return[py===edge?px:x+(edge-y)/slope,edge]};
+    const [x1,y1]=end(Math.max(0,Math.min(from-.14,u))),[x2,y2]=end(Math.min(1,Math.max(from+.14,u)));
+    for(const [name,value] of Object.entries({x1,y1,x2,y2}))g.line.setAttribute(name,value);
+    g.dots.forEach((dot,i)=>{dot.setAttribute('cx',i?bx:x);dot.setAttribute('cy',i?by:y)});
+    g.dots[1].setAttribute('visibility',Math.abs(u-from)<.001?'hidden':'visible');
+  };
+  show(0);
+  if(!instant&&!S.reduce&&start!==to&&!await tween(2000,p=>show(p*p*(3-2*p)),tok))return;
+  show(1);g.to=to;
+}
+async function drawEl(el,tok,instant,max){
+  if(tok!==S.token)return;
+  if(el.t==='arrayState')return animateArray(el,tok,instant);
+  if(el.t==='graphSecant')return animateSecant(el,tok,instant);
+  if(el.t==='animate'){const E=S.ids.get(String(el.target));if(E)startAnim(E,el.anim);return}
+  if(el.t==='zoom'){if(S.dry||instant||S.reduce)return;const T=el.target!=null&&S.ids.get(String(el.target));await camera(T&&T.bbox?unionR([T.bbox,T.labelBox]):null,clamp(+el.k||1.6,1,2.5),tok);return}
+  // move (manim's Transform/MoveTo): slide an element already on the board to a new centre, eased. A dry run only updates the board map.
+  if(el.t==='move'){const E=S.ids.get(String(el.target)),to=px(el.to,null);if(!E||!to||!E.center)return;
+    const a=[E.dx||0,E.dy||0],b=[to[0]-E.center[0],to[1]-E.center[1]],ddx=b[0]-a[0],ddy=b[1]-a[1];
+    items=items.map(i=>i.E!==E?i:i.box?{...i,box:shift(i.box,ddx,ddy)}:i.pts?{...i,pts:i.pts.map(p=>[p[0]+ddx,p[1]+ddy])}:i);
+    if(S.dry)return;
+    const set=p=>E.o.setAttribute('transform','translate('+f1(a[0]+ddx*p)+' '+f1(a[1]+ddy*p)+')');
+    if(!instant&&!S.reduce&&!await tween(clamp(+el.ms||1500,600,4000),u=>set(u<.5?2*u*u:1-2*(1-u)**2),tok))return;
+    E.dx=b[0];E.dy=b[1];set(1);measure(E);return}
+  if(el.t==='erase'){const k=String(el.target),E=S.ids.get(k);if(!E)return;S.ids.delete(k);   // wipe it away
+    if(!instant)await tween(450,p=>{E.g.style.opacity=1-p},tok);wipe(E);return}
+  await fontsReady();await fontsFor(el);if(tok!==S.token)return;
+  if(el.t==='icon'&&el.name&&!ICONS[String(el.name)]&&typeof pickIcon==='function')await pickIcon(el);
+  if(tok!==S.token)return;
+  replaceRedrawn(el);   // unknown icon name: the decider picks the nearest real one
+  const E=el.t==='highlight'?ringEl(el):buildEl(el);if(!E)return;E.src=el;
+  if(el.t==='highlight'&&el.pulse){const T=S.ids.get(String(el.target));if(T&&!instant)startAnim(T,'flash')}   // signaling: the thing being talked about also pulses once
+  if(el.t!=='highlight'&&el.t!=='arrow'&&el.t!=='line'&&el.t!=='tag'){settle(E,el);if(E.drop){E.o.remove();return}}
+  if(instant||S.reduce){finishEl(E);return}   // reduced motion: no pen, no stroke animation
+  let ms=clamp(totalW(E)/.45,850,3400);if(max)ms=Math.min(ms,Math.max(850,max));
+  penShow();
+  const ok=await tween(ms,p=>{applyEl(E,p);const q=penAtEl(E,p);if(q)penMove(q.pt,q.color)},tok);
+  if(ok){penHide();finishEl(E)}}
+
+/* Models "move" a thing by drawing it again in a later scene instead of erasing it first ("wire loop" twice, side by side).
+ * A redraw with the same id, or the only earlier thing of the same kind with the same label, replaces the old one.
+ * ponytail: "add a second electron" with the same label in a later scene is read as a move when only one existed; rare in practice. */
+const dupKey=e=>e&&(e.t==='box'||e.t==='circle'||e.t==='icon'||e.t==='path'||e.t==='mascot')&&(e.label||e.t==='mascot')?e.t+'|'+String(e.label||'').trim().toLowerCase():null;
+function replaceRedrawn(el){if(el.id!=null){const o=S.ids.get(String(el.id));if(o&&o.scene!==S.drawScene){wipe(o);return}}
+  const k=dupKey(el);if(!k)return;const old=S.els.filter(E=>E.scene!==S.drawScene&&dupKey(E.src)===k);if(old.length===1)wipe(old[0])}
+
+/* camera (Ken Burns / manim's camera frame): ease the board's viewBox in on a box, or back out to the whole board (box null or k 1).
+ * Board coordinates never change, so layout, hit areas and the checker are unaffected. */
+async function camera(box,k,tok){const a=S.vb||[0,0,W,H];let b=[0,0,W,H];
+  if(box&&k>1.01){const w=W/k,h=H/k,cx=(box[0]+box[2])/2,cy=(box[1]+box[3])/2;b=[clamp(cx-w/2,0,W-w),clamp(cy-h/2,0,H-h),w,h]}
+  const set=p=>{const v=a.map((x,i)=>x+(b[i]-x)*p);board.setAttribute('viewBox',v.map(f1).join(' '));S.vb=v};
+  if(await tween(1100,u=>set(u<.5?2*u*u:1-2*(1-u)**2),tok)&&b[2]===W)S.vb=null}
+
+/* ---------- board state ---------- */
+function clearNow(){S.vb=null;board.setAttribute('viewBox','0 0 '+W+' '+H);items=[];S.els=[];if(typeof clearDebug==='function')clearDebug();layer.replaceChildren();defs.replaceChildren();S.ids.clear();layer.style.opacity=1;layer.style.transition='none'}
+async function clearBoard(tok){if(layer.childNodes.length){layer.style.transition='opacity .28s';layer.style.opacity=0;await sleepRaw(300)}if(tok===S.token)clearNow()}
