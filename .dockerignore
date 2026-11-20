@@ -1,6 +1,0 @@
-node_modules
-.env
-.git
-*.png
-data
-eval/results

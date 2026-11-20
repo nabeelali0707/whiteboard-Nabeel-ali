@@ -4,12 +4,14 @@ import {
   ArrowRight,
   BookOpen,
   CheckCircle2,
+  Cpu,
   Download,
   FileText,
   Mic,
   Printer,
   RotateCw,
   Send,
+  Settings as SettingsIcon,
   Sparkles,
   Square,
   X,
@@ -22,6 +24,7 @@ import type {
   LessonLang,
   LessonPlan,
   SavedLesson,
+  ServerConfigResponse,
   StudyCompanionPack,
   WhiteboardScene,
 } from '../types/whiteboard';
@@ -44,6 +47,8 @@ interface StudioPageProps {
   pendingPrompt: { question: string; gradeLevel: GradeLevel } | null;
   onClearPendingPrompt: () => void;
   settings: AppSettings;
+  serverConfig: ServerConfigResponse | null;
+  onUpdateSettings: (next: AppSettings) => void;
   onSaveLesson: (lesson: SavedLesson) => Promise<void>;
   onUpdateActiveLesson: (lesson: SavedLesson) => void;
   onNavigate: (route: AppRoute) => void;
@@ -54,6 +59,8 @@ export const StudioPage: React.FC<StudioPageProps> = ({
   pendingPrompt,
   onClearPendingPrompt,
   settings,
+  serverConfig,
+  onUpdateSettings,
   onSaveLesson,
   onUpdateActiveLesson,
   onNavigate,
@@ -166,6 +173,7 @@ export const StudioPage: React.FC<StudioPageProps> = ({
           scenes: lesson.scenes,
           plan: lesson.plan,
           gradeLevel: lesson.gradeLevel || 'high_school',
+          model: settings.providerId === 'gemini' ? settings.modelId : 'gemini-4-hydrogen',
         }),
       });
       if (!r.ok) return;
@@ -178,7 +186,7 @@ export const StudioPage: React.FC<StudioPageProps> = ({
     } finally {
       setStudyPackLoading(false);
     }
-  }, [onSaveLesson, onUpdateActiveLesson]);
+  }, [onSaveLesson, onUpdateActiveLesson, settings.modelId, settings.providerId]);
 
   const generateLesson = useCallback(
     async (rawQ: string, targetGrade: GradeLevel) => {
@@ -502,10 +510,22 @@ export const StudioPage: React.FC<StudioPageProps> = ({
     }
   };
 
-  const activeModelLabel =
-    settings.providerId === 'custom'
-      ? settings.customProviders.find((c) => c.modelId === settings.modelId)?.label || settings.modelId
-      : settings.modelId;
+  const modelGroups = serverConfig?.llm?.length
+    ? serverConfig.llm
+    : [
+        {
+          id: 'gemini',
+          label: 'Google Gemini',
+          kind: 'gemini',
+          configured: true,
+          models: [
+            { id: 'gemini-4-hydrogen', label: 'Gemini 4 Hydrogen', description: 'Balanced STEM & visual reasoning' },
+            { id: 'gemini-3.1-flash-lite', label: 'Gemini 3.1 Flash Lite', description: 'Ultra-fast lightweight draft' },
+          ],
+        },
+      ];
+
+  const activePickerValue = `${settings.providerId}::${settings.modelId}`;
 
   const cards: FlashcardItem[] = activeLesson?.studyPack?.flashcards || [];
   const activeCard = cards[cardIndex];
@@ -576,14 +596,59 @@ export const StudioPage: React.FC<StudioPageProps> = ({
             <option value="fr">French</option>
           </select>
 
-          <button
-            type="button"
-            onClick={() => onNavigate('settings')}
-            title="Switch AI model or custom provider"
-            className="rounded-lg border border-[var(--rule)] bg-[var(--paper)] hover:border-[var(--cobalt)] px-2.5 py-2 text-xs font-mono text-[var(--ink-muted)] hover:text-[var(--ink)] cursor-pointer whitespace-nowrap shrink-0"
-          >
-            {activeModelLabel}
-          </button>
+          {/* Inline Gemini & Custom Provider Model Picker */}
+          <div className="inline-flex items-center rounded-lg border border-[var(--rule)] bg-[var(--paper)] overflow-hidden">
+            <span className="pl-2.5 pr-1 text-[var(--cobalt)]" aria-hidden="true">
+              <Cpu className="w-3.5 h-3.5" />
+            </span>
+            <select
+              aria-label="Select AI model"
+              value={activePickerValue}
+              onChange={(e) => {
+                const raw = e.target.value;
+                if (raw === '__manage__') {
+                  onNavigate('settings');
+                  return;
+                }
+                const sep = raw.indexOf('::');
+                if (sep > 0) {
+                  const providerId = raw.slice(0, sep);
+                  const modelId = raw.slice(sep + 2);
+                  onUpdateSettings({ ...settings, providerId, modelId });
+                }
+              }}
+              className="bg-transparent py-2 pl-1 pr-2 text-xs font-medium text-[var(--ink)] cursor-pointer focus:outline-none"
+            >
+              {modelGroups.map((prov) => (
+                <optgroup key={prov.id} label={prov.configured ? prov.label : `${prov.label} (Server Key Needed)`}>
+                  {prov.models.map((m) => (
+                    <option key={`${prov.id}::${m.id}`} value={`${prov.id}::${m.id}`} disabled={!prov.configured}>
+                      {m.label}
+                    </option>
+                  ))}
+                </optgroup>
+              ))}
+              {settings.customProviders.length > 0 && (
+                <optgroup label="Custom Endpoints">
+                  {settings.customProviders.map((cp) => (
+                    <option key={cp.id} value={`custom::${cp.modelId}`}>
+                      {cp.label} ({cp.modelId})
+                    </option>
+                  ))}
+                </optgroup>
+              )}
+              <option value="__manage__">+ Add custom provider...</option>
+            </select>
+            <button
+              type="button"
+              onClick={() => onNavigate('settings')}
+              title="Model & provider settings"
+              aria-label="Open model and provider settings"
+              className="px-2 py-2 border-l border-[var(--rule)] text-[var(--ink-muted)] hover:text-[var(--ink)] cursor-pointer"
+            >
+              <SettingsIcon className="w-3.5 h-3.5" />
+            </button>
+          </div>
 
           {generating ? (
             <button

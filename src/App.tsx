@@ -150,6 +150,9 @@ export default function App() {
             onLaunchQuestion={handleLaunchQuestion}
             onLaunchCurated={handleLaunchCurated}
             onNavigate={setRoute}
+            settings={settings}
+            serverConfig={serverConfig}
+            onUpdateSettings={handleUpdateSettings}
           />
         )}
 
@@ -171,6 +174,8 @@ export default function App() {
             pendingPrompt={pendingPrompt}
             onClearPendingPrompt={() => setPendingPrompt(null)}
             settings={settings}
+            serverConfig={serverConfig}
+            onUpdateSettings={handleUpdateSettings}
             onSaveLesson={handleSaveLesson}
             onUpdateActiveLesson={setActiveLesson}
             onNavigate={setRoute}

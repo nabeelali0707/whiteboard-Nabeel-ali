@@ -410,7 +410,7 @@ app.post('/api/llm', async (req, res) => {
 });
 
 app.post('/api/study-pack', async (req, res) => {
-  const { title, topic, scenes = [], plan, gradeLevel = 'high_school' } = req.body || {};
+  const { title, topic, scenes = [], plan, gradeLevel = 'high_school', model } = req.body || {};
   const ai = getGeminiClient();
   if (!ai) {
     res.status(503).json({
@@ -419,6 +419,8 @@ app.post('/api/study-pack', async (req, res) => {
     });
     return;
   }
+
+  const allowedModel = model === 'gemini-3.1-flash-lite' ? 'gemini-3.1-flash-lite' : 'gemini-4-hydrogen';
 
   const narrationSummary = Array.isArray(scenes)
     ? scenes
@@ -442,10 +444,12 @@ Generate concise, accurate study materials grounded strictly in this lesson:
 
   try {
     const response = await ai.models.generateContent({
-      model: 'gemini-4-hydrogen',
+      model: allowedModel,
       contents: prompt,
       config: {
-        thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+        thinkingConfig: {
+          thinkingLevel: allowedModel === 'gemini-3.1-flash-lite' ? ThinkingLevel.MINIMAL : ThinkingLevel.LOW,
+        },
         responseMimeType: 'application/json',
         responseSchema: {
           type: Type.OBJECT,
