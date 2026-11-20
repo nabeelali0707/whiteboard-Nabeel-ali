@@ -207,7 +207,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             <div className="flex justify-end">
               <button
                 type="submit"
-                className="rounded-lg bg-[#1D4ED8] hover:bg-blue-700 px-4 py-2 text-xs font-semibold text-white cursor-pointer"
+                className="rounded-lg bg-[#D97724] hover:bg-[#B85F18] px-4 py-2 text-xs font-semibold text-white cursor-pointer"
               >
                 Save &amp; Select Provider
               </button>

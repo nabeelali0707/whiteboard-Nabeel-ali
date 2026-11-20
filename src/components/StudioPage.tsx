@@ -598,7 +598,7 @@ export const StudioPage: React.FC<StudioPageProps> = ({
             <button
               type="submit"
               disabled={!question.trim()}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-[#1D4ED8] hover:bg-blue-700 disabled:opacity-45 px-4 py-2 text-xs font-semibold text-white whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#D97724] hover:bg-[#B85F18] disabled:opacity-45 px-4 py-2 text-xs font-semibold text-white whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Sparkles className="w-3.5 h-3.5" />
               <span>Create Lesson</span>
@@ -774,7 +774,7 @@ export const StudioPage: React.FC<StudioPageProps> = ({
                 <button
                   type="submit"
                   disabled={!followUpText.trim() || followUpBusy}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#1D4ED8] hover:bg-blue-700 disabled:opacity-45 px-3.5 py-2 text-xs font-semibold text-white whitespace-nowrap shrink-0 cursor-pointer"
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#D97724] hover:bg-[#B85F18] disabled:opacity-45 px-3.5 py-2 text-xs font-semibold text-white whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   <Send className="w-3.5 h-3.5" />
                   <span>{followUpBusy ? 'Thinking...' : 'Ask'}</span>

@@ -77,7 +77,7 @@ export const PedagogyPage: React.FC<PedagogyPageProps> = ({ onNavigate, onLaunch
           <button
             type="button"
             onClick={() => onNavigate('studio')}
-            className="inline-flex items-center gap-2 rounded-lg bg-[#1D4ED8] hover:bg-blue-700 px-4 py-2 text-sm font-semibold text-white cursor-pointer whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-2 rounded-lg bg-[#D97724] hover:bg-[#B85F18] px-4 py-2 text-sm font-semibold text-white cursor-pointer whitespace-nowrap shrink-0"
           >
             <span>Open Studio</span>
             <ArrowRight className="w-4 h-4" />
@@ -135,7 +135,7 @@ export const PedagogyPage: React.FC<PedagogyPageProps> = ({ onNavigate, onLaunch
           <button
             type="button"
             onClick={() => onLaunchCurated('what-is-a-derivative')}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-[#1D4ED8] hover:bg-blue-700 px-4 py-2 text-sm font-semibold text-white cursor-pointer"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-[#D97724] hover:bg-[#B85F18] px-4 py-2 text-sm font-semibold text-white cursor-pointer"
           >
             <Sparkles className="w-4 h-4" />
             <span>Derivative Secant Demo</span>

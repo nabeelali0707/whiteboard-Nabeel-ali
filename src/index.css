@@ -6,24 +6,24 @@
     --font-display: "Bricolage Grotesque", system-ui, sans-serif;
     --font-sans: "Plus Jakarta Sans", system-ui, sans-serif;
     --font-mono: "IBM Plex Mono", ui-monospace, monospace;
-    --paper: #F7F5EF;
+    --paper: #F8F4EC;
     --surface: #FFFFFF;
-    --surface-muted: #EFECE4;
-    --ink: #18181B;
-    --ink-muted: #52525B;
-    --rule: #DFDBD0;
-    --cobalt: #1D4ED8;
+    --surface-muted: #EFE9DC;
+    --ink: #1D1915;
+    --ink-muted: #5C5349;
+    --rule: #E4DCCD;
+    --cobalt: #C86418;
     --capk: 1;
   }
 
   .dark {
-    --paper: #111317;
-    --surface: #1A1D24;
-    --surface-muted: #222630;
-    --ink: #F4F2EC;
-    --ink-muted: #A1A1AA;
-    --rule: #2A2F3A;
-    --cobalt: #60A5FA;
+    --paper: #13110F;
+    --surface: #1C1917;
+    --surface-muted: #26221F;
+    --ink: #F5F1E8;
+    --ink-muted: #A8A095;
+    --rule: #2E2924;
+    --cobalt: #F59E0B;
   }
 
   html {

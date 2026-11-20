@@ -167,7 +167,7 @@ export const TopicExplorer: React.FC<TopicExplorerProps> = ({
                   <button
                     type="button"
                     onClick={() => onLaunchCurated(topic.slug)}
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#1D4ED8] hover:bg-blue-700 px-3.5 py-2 text-xs font-semibold text-white whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#D97724] hover:bg-[#B85F18] px-3.5 py-2 text-xs font-semibold text-white whitespace-nowrap shrink-0 cursor-pointer transition-colors"
                   >
                     <Play className="w-3.5 h-3.5" />
                     <span>Launch Lesson</span>

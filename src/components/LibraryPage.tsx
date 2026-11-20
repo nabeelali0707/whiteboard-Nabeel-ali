@@ -158,7 +158,7 @@ export const LibraryPage: React.FC<LibraryPageProps> = ({
             <button
               type="button"
               onClick={onExploreTopics}
-              className="rounded-lg bg-[#1D4ED8] hover:bg-blue-700 px-4 py-2 text-sm font-semibold text-white cursor-pointer"
+              className="rounded-lg bg-[#D97724] hover:bg-[#B85F18] px-4 py-2 text-sm font-semibold text-white cursor-pointer"
             >
               Browse Curated Topics
             </button>
@@ -194,7 +194,7 @@ export const LibraryPage: React.FC<LibraryPageProps> = ({
                 <button
                   type="button"
                   onClick={() => onOpenLesson(lesson)}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#1D4ED8] hover:bg-blue-700 px-3.5 py-2 text-xs font-semibold text-white cursor-pointer"
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#D97724] hover:bg-[#B85F18] px-3.5 py-2 text-xs font-semibold text-white cursor-pointer"
                 >
                   <Play className="w-3.5 h-3.5" />
                   <span>Open</span>

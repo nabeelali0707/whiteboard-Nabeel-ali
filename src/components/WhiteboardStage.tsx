@@ -480,8 +480,15 @@ export const WhiteboardStage: React.FC<WhiteboardStageProps> = ({
         )}
       </div>
 
-      {/* 16:9-ish 960x560 Crisp White Marker Canvas */}
-      <div className="relative aspect-[960/560] w-full bg-white overflow-hidden select-none">
+      {/* 16:9-ish 960x560 Crisp White Marker Canvas with subtle drafting grid */}
+      <div
+        className="relative aspect-[960/560] w-full bg-white overflow-hidden select-none"
+        style={{
+          backgroundImage:
+            'linear-gradient(to right, rgba(29,25,21,0.04) 1px, transparent 1px), linear-gradient(to bottom, rgba(29,25,21,0.04) 1px, transparent 1px)',
+          backgroundSize: '40px 40px',
+        }}
+      >
         <svg
           ref={boardRef}
           id={compact ? undefined : 'board'}
@@ -626,7 +633,7 @@ export const WhiteboardStage: React.FC<WhiteboardStageProps> = ({
                 type="button"
                 onClick={() => onPlayingChange(!playing)}
                 aria-label={playing ? 'Pause lesson' : 'Play lesson'}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#1D4ED8] hover:bg-blue-700 text-white text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#D97724] hover:bg-[#B85F18] text-white text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0"
               >
                 {playing ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
                 <span>{playing ? 'Pause' : 'Play'}</span>

@@ -18,7 +18,7 @@ const NAV_ITEMS: Array<{ route: AppRoute; label: string }> = [
 export const TopBar: React.FC<TopBarProps> = ({ currentRoute, onNavigate }) => {
   return (
     <header className="no-print sticky top-0 z-30 border-b border-[var(--rule)] bg-[var(--paper)]/95 backdrop-blur-sm">
-      <div className="mx-auto flex max-w-[1280px] items-center justify-between gap-8 px-6 py-4">
+      <div className="mx-auto flex max-w-[1280px] items-center justify-between gap-8 px-6 py-3.5">
         {/* Zone 1: Single-line Brand Wordmark */}
         <button
           type="button"
@@ -54,7 +54,7 @@ export const TopBar: React.FC<TopBarProps> = ({ currentRoute, onNavigate }) => {
           <button
             type="button"
             onClick={() => onNavigate('studio')}
-            className="px-4 py-2 rounded-lg bg-[#1D4ED8] hover:bg-blue-700 text-white text-sm font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+            className="px-5 py-2.5 rounded-full bg-[#1E1A16] hover:bg-[#332C25] dark:bg-[#F5F1E8] dark:text-[#1D1915] dark:hover:bg-white text-[#F8F4EC] text-sm font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors"
           >
             Open Studio
           </button>
@@ -63,7 +63,7 @@ export const TopBar: React.FC<TopBarProps> = ({ currentRoute, onNavigate }) => {
 
       {/* Compact mobile nav bar */}
       <nav
-        className="flex md:hidden items-center gap-4 overflow-x-auto px-6 pb-2.5 border-t border-[var(--rule)]/60 pt-2"
+        className="flex md:hidden items-center gap-5 overflow-x-auto px-6 pb-2.5 border-t border-[var(--rule)]/60 pt-2"
         aria-label="Mobile navigation"
       >
         {NAV_ITEMS.map((item) => {
