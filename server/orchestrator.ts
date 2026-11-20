@@ -1,0 +1,836 @@
+import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
+import {
+  buildLessonCacheKey,
+  getCachedLesson,
+  setCachedLesson,
+} from './cache.ts';
+import {
+  buildRepairScenePrompt,
+  buildServerLessonPrompt,
+  buildServerPlanPrompt,
+  buildVariationScenePrompt,
+  extractJsonLinesFromBuffer,
+  getEngine,
+  repairSceneWithEngine,
+  type RepairSummary,
+  type SceneElement,
+  type SceneRecord,
+} from './engineBridge.ts';
+
+export interface MultimodalAttachment {
+  name: string;
+  mimeType: string;
+  base64Data: string;
+}
+
+export interface CustomEndpointConfig {
+  id?: string;
+  label?: string;
+  kind?: string;
+  baseUrl: string;
+  modelId: string;
+  deepModelId?: string;
+}
+
+export interface ProviderRequestConfig {
+  provider: string;
+  model?: string;
+  tier: 'quick' | 'default' | 'complex';
+  customEndpoint?: CustomEndpointConfig;
+}
+
+export interface EnvProviderDef {
+  id: string;
+  label: string;
+  envKey?: string;
+  base?: string;
+  models: Array<{ id: string; label: string; description: string }>;
+}
+
+export const GEMINI_MODELS = [
+  {
+    id: 'gemini-4-hydrogen',
+    label: 'Gemini 4 Hydrogen',
+    description: 'Fast, expressive reasoning for diagrams, STEM, and live narration.',
+    tiers: { quick: 'gemini-4-hydrogen', default: 'gemini-4-hydrogen', complex: 'gemini-4-hydrogen' },
+  },
+  {
+    id: 'gemini-3.1-flash-lite',
+    label: 'Gemini 3.1 Flash Lite',
+    description: 'Ultra-lightweight model for rapid drafts and quick clarifications.',
+    tiers: { quick: 'gemini-3.1-flash-lite', default: 'gemini-3.1-flash-lite', complex: 'gemini-4-hydrogen' },
+  },
+];
+
+export const OPTIONAL_ENV_PROVIDERS: EnvProviderDef[] = [
+  {
+    id: 'anthropic',
+    label: 'Anthropic Claude',
+    envKey: 'ANTHROPIC_API_KEY',
+    models: [
+      { id: 'claude-sonnet-4-5', label: 'Claude Sonnet 4.5', description: 'Balanced reasoning and visual planning' },
+      { id: 'claude-haiku-4-5', label: 'Claude Haiku 4.5', description: 'Low-latency lesson generation' },
+    ],
+  },
+  {
+    id: 'openai',
+    label: 'OpenAI',
+    envKey: 'OPENAI_API_KEY',
+    base: 'https://api.openai.com/v1',
+    models: [
+      { id: 'gpt-4o', label: 'GPT-4o', description: 'Multimodal general teaching model' },
+      { id: 'gpt-4o-mini', label: 'GPT-4o Mini', description: 'Fast responses and quick checks' },
+    ],
+  },
+  {
+    id: 'openrouter',
+    label: 'OpenRouter',
+    envKey: 'OPENROUTER_API_KEY',
+    base: 'https://openrouter.ai/api/v1',
+    models: [
+      { id: 'google/gemini-2.5-flash', label: 'OpenRouter Gemini Flash', description: 'Fast routed lesson writer' },
+    ],
+  },
+  {
+    id: 'ollama',
+    label: 'Ollama (Local Server)',
+    base: process.env.OLLAMA_HOST ? `${process.env.OLLAMA_HOST.replace(/\/$/, '')}/v1` : '',
+    models: process.env.OLLAMA_MODEL
+      ? [{ id: process.env.OLLAMA_MODEL, label: process.env.OLLAMA_MODEL, description: 'Local Ollama model' }]
+      : [],
+  },
+];
+
+export function isValidHttpUrl(raw: string): boolean {
+  try {
+    const u = new URL(raw);
+    return u.protocol === 'http:' || u.protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
+export function getGeminiClient(): GoogleGenAI | null {
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) return null;
+  return new GoogleGenAI({
+    apiKey,
+    httpOptions: {
+      headers: {
+        'User-Agent': 'aistudio-build',
+      },
+    },
+  });
+}
+
+function isTransientError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const msg = err instanceof Error ? err.message : String(err);
+  const status = (err as { status?: number; code?: number }).status || (err as { code?: number }).code;
+  if (status === 429 || (typeof status === 'number' && status >= 500)) return true;
+  return /429|500|502|503|504|rate limit|timeout|ECONNRESET|ETIMEDOUT|fetch failed/i.test(msg);
+}
+
+export async function withRetry<T>(
+  fn: () => Promise<T>,
+  signal?: AbortSignal,
+  maxAttempts = 3
+): Promise<T> {
+  let lastErr: unknown;
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    if (signal?.aborted) throw new Error('Request cancelled.');
+    try {
+      return await fn();
+    } catch (err) {
+      lastErr = err;
+      if (signal?.aborted || attempt >= maxAttempts || !isTransientError(err)) {
+        throw err;
+      }
+      const backoff = Math.min(3200, 350 * Math.pow(2, attempt - 1)) + Math.floor(Math.random() * 180);
+      await new Promise((r) => setTimeout(r, backoff));
+    }
+  }
+  throw lastErr;
+}
+
+function resolveGeminiModel(model?: string): 'gemini-4-hydrogen' | 'gemini-3.1-flash-lite' {
+  return model === 'gemini-3.1-flash-lite' ? 'gemini-3.1-flash-lite' : 'gemini-4-hydrogen';
+}
+
+function buildGeminiContents(prompt: string, attachment?: MultimodalAttachment | null) {
+  if (!attachment || !attachment.base64Data) return prompt;
+  if (attachment.mimeType.startsWith('text/')) {
+    try {
+      const decoded = Buffer.from(attachment.base64Data, 'base64').toString('utf8').slice(0, 16000);
+      return `${prompt}\n\nATTACHED NOTES (${attachment.name}):\n${decoded}`;
+    } catch {
+      return prompt;
+    }
+  }
+  return [
+    {
+      role: 'user',
+      parts: [
+        { inlineData: { mimeType: attachment.mimeType, data: attachment.base64Data } },
+        { text: prompt },
+      ],
+    },
+  ];
+}
+
+function buildOpenAIMessages(prompt: string, attachment?: MultimodalAttachment | null) {
+  if (!attachment || !attachment.base64Data) {
+    return [{ role: 'user', content: prompt }];
+  }
+  if (attachment.mimeType.startsWith('text/')) {
+    const decoded = Buffer.from(attachment.base64Data, 'base64').toString('utf8').slice(0, 16000);
+    return [{ role: 'user', content: `${prompt}\n\nATTACHED NOTES (${attachment.name}):\n${decoded}` }];
+  }
+  if (attachment.mimeType.startsWith('image/')) {
+    return [
+      {
+        role: 'user',
+        content: [
+          { type: 'image_url', image_url: { url: `data:${attachment.mimeType};base64,${attachment.base64Data}` } },
+          { type: 'text', text: prompt },
+        ],
+      },
+    ];
+  }
+  return [{ role: 'user', content: prompt }];
+}
+
+export async function streamModelText(params: {
+  cfg: ProviderRequestConfig;
+  prompt: string;
+  attachment?: MultimodalAttachment | null;
+  signal: AbortSignal;
+  onText?: (fullText: string) => void;
+}): Promise<string> {
+  const { cfg, prompt, attachment, signal, onText } = params;
+
+  // 1. Custom OpenAI-compatible or Ollama endpoint
+  if (cfg.provider === 'custom' && cfg.customEndpoint) {
+    const baseUrl = String(cfg.customEndpoint.baseUrl || '').replace(/\/$/, '');
+    const customModel = String(cfg.model || cfg.customEndpoint.modelId || '').trim();
+    if (!isValidHttpUrl(baseUrl) || !customModel) {
+      throw new Error('Custom provider requires a valid http(s) Base URL and Model ID.');
+    }
+    const endpointUrl = baseUrl.endsWith('/chat/completions') ? baseUrl : `${baseUrl}/chat/completions`;
+    return withRetry(async () => {
+      const upstreamRes = await fetch(endpointUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          model: customModel,
+          stream: true,
+          messages: buildOpenAIMessages(prompt, attachment),
+        }),
+        signal,
+      });
+      if (!upstreamRes.ok || !upstreamRes.body) {
+        const msg = await upstreamRes.text().catch(() => `HTTP ${upstreamRes.status}`);
+        const err = new Error(msg.slice(0, 300)) as Error & { status?: number };
+        err.status = upstreamRes.status;
+        throw err;
+      }
+      const decoder = new TextDecoder();
+      let sseBuf = '';
+      let full = '';
+      for await (const chunk of upstreamRes.body as AsyncIterable<Uint8Array>) {
+        if (signal.aborted) break;
+        sseBuf += decoder.decode(chunk, { stream: true });
+        let idx: number;
+        while ((idx = sseBuf.indexOf('\n')) >= 0) {
+          const line = sseBuf.slice(0, idx).trim();
+          sseBuf = sseBuf.slice(idx + 1);
+          if (!line.startsWith('data:')) continue;
+          const payload = line.slice(5).trim();
+          if (!payload || payload === '[DONE]') continue;
+          try {
+            const parsed = JSON.parse(payload) as { choices?: Array<{ delta?: { content?: string } }> };
+            const delta = parsed.choices?.[0]?.delta?.content;
+            if (delta) {
+              full += delta;
+              onText?.(full);
+            }
+          } catch {
+            // skip partial chunk
+          }
+        }
+      }
+      return full;
+    }, signal);
+  }
+
+  // 2. Optional env-configured provider
+  if (cfg.provider !== 'gemini') {
+    const envDef = OPTIONAL_ENV_PROVIDERS.find((p) => p.id === cfg.provider);
+    const envKey = envDef?.envKey ? process.env[envDef.envKey] : '';
+    if (!envDef || (envDef.envKey && !envKey)) {
+      throw new Error(`Provider "${cfg.provider}" is not configured on the server.`);
+    }
+    const selectedModel = String(cfg.model || envDef.models[0]?.id || '');
+
+    if (cfg.provider === 'anthropic') {
+      return withRetry(async () => {
+        const up = await fetch('https://api.anthropic.com/v1/messages', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-api-key': envKey || '',
+            'anthropic-version': '2023-06-01',
+          },
+          body: JSON.stringify({
+            model: selectedModel,
+            max_tokens: 8192,
+            stream: true,
+            messages: [{ role: 'user', content: prompt }],
+          }),
+          signal,
+        });
+        if (!up.ok || !up.body) {
+          const err = new Error(`Anthropic HTTP ${up.status}`) as Error & { status?: number };
+          err.status = up.status;
+          throw err;
+        }
+        const dec = new TextDecoder();
+        let buf = '';
+        let full = '';
+        for await (const chunk of up.body as AsyncIterable<Uint8Array>) {
+          if (signal.aborted) break;
+          buf += dec.decode(chunk, { stream: true });
+          let idx: number;
+          while ((idx = buf.indexOf('\n')) >= 0) {
+            const line = buf.slice(0, idx).trim();
+            buf = buf.slice(idx + 1);
+            if (!line.startsWith('data:')) continue;
+            try {
+              const ev = JSON.parse(line.slice(5).trim()) as { type?: string; delta?: { type?: string; text?: string } };
+              if (ev.type === 'content_block_delta' && ev.delta?.type === 'text_delta' && ev.delta.text) {
+                full += ev.delta.text;
+                onText?.(full);
+              }
+            } catch {
+              // ignore
+            }
+          }
+        }
+        return full;
+      }, signal);
+    }
+
+    const base = envDef.base || '';
+    return withRetry(async () => {
+      const up = await fetch(`${base}/chat/completions`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(envKey ? { Authorization: `Bearer ${envKey}` } : {}),
+        },
+        body: JSON.stringify({
+          model: selectedModel,
+          stream: true,
+          messages: buildOpenAIMessages(prompt, attachment),
+        }),
+        signal,
+      });
+      if (!up.ok || !up.body) {
+        const err = new Error(`${envDef.label} HTTP ${up.status}`) as Error & { status?: number };
+        err.status = up.status;
+        throw err;
+      }
+      const dec = new TextDecoder();
+      let buf = '';
+      let full = '';
+      for await (const chunk of up.body as AsyncIterable<Uint8Array>) {
+        if (signal.aborted) break;
+        buf += dec.decode(chunk, { stream: true });
+        let idx: number;
+        while ((idx = buf.indexOf('\n')) >= 0) {
+          const line = buf.slice(0, idx).trim();
+          buf = buf.slice(idx + 1);
+          if (!line.startsWith('data:')) continue;
+          const payload = line.slice(5).trim();
+          if (!payload || payload === '[DONE]') continue;
+          try {
+            const ev = JSON.parse(payload) as { choices?: Array<{ delta?: { content?: string } }> };
+            const delta = ev.choices?.[0]?.delta?.content;
+            if (delta) {
+              full += delta;
+              onText?.(full);
+            }
+          } catch {
+            // ignore
+          }
+        }
+      }
+      return full;
+    }, signal);
+  }
+
+  // 3. Server-side Google Gemini via @google/genai
+  const ai = getGeminiClient();
+  if (!ai) {
+    throw new Error('GEMINI_API_KEY is not configured in Settings > Secrets. Curated library lessons remain ready to play.');
+  }
+
+  const allowedModel = resolveGeminiModel(cfg.model);
+  const thinkingLevel =
+    allowedModel === 'gemini-3.1-flash-lite'
+      ? ThinkingLevel.MINIMAL
+      : cfg.tier === 'complex'
+        ? ThinkingLevel.HIGH
+        : cfg.tier === 'quick'
+          ? ThinkingLevel.LOW
+          : ThinkingLevel.MEDIUM;
+
+  return withRetry(async () => {
+    const stream = await ai.models.generateContentStream({
+      model: allowedModel,
+      contents: buildGeminiContents(prompt, attachment),
+      config: {
+        thinkingConfig: { thinkingLevel },
+      },
+    });
+
+    let full = '';
+    for await (const chunk of stream) {
+      if (signal.aborted) break;
+      const text = chunk.text || '';
+      if (!text) continue;
+      full += text;
+      onText?.(full);
+    }
+    return full;
+  }, signal);
+}
+
+export async function generateStudyPackServer(params: {
+  title: string;
+  topic: string;
+  scenes: Array<{ say?: string }>;
+  plan?: Record<string, unknown> | null;
+  gradeLevel?: string;
+  model?: string;
+}): Promise<Record<string, unknown> | null> {
+  const ai = getGeminiClient();
+  if (!ai || !params.scenes.length) return null;
+
+  const allowedModel = resolveGeminiModel(params.model);
+  const narrationSummary = params.scenes
+    .slice(0, 18)
+    .map((s, idx) => `Scene ${idx + 1}: ${String(s?.say || '')}`)
+    .join('\n');
+
+  const prompt = `Create a structured educational Study Companion Pack for a student (${params.gradeLevel || 'high_school'} level) who just watched a whiteboard lesson.
+Lesson Title: ${String(params.title || params.topic || 'Lesson')}
+Learning Goal: ${String(params.plan?.goal || '')}
+Key Terms: ${Array.isArray(params.plan?.terms) ? params.plan.terms.join(', ') : ''}
+Narration Transcript:
+${narrationSummary}
+
+Generate concise, accurate study materials grounded strictly in this lesson:
+1. 4 to 5 crisp Key Takeaways.
+2. 2 to 4 Formulas, Core Principles, or Complexity Rules (use clean readable math/code notation).
+3. 5 to 6 Active-Recall Flashcards (front question/prompt, concise back answer, and beatRef number).
+4. 4 Multiple-Choice Mastery Quiz questions with 4 options each, the 0-based correctIndex, and a short explanation.`;
+
+  const response = await withRetry(() =>
+    ai.models.generateContent({
+      model: allowedModel,
+      contents: prompt,
+      config: {
+        thinkingConfig: {
+          thinkingLevel: allowedModel === 'gemini-3.1-flash-lite' ? ThinkingLevel.MINIMAL : ThinkingLevel.LOW,
+        },
+        responseMimeType: 'application/json',
+        responseSchema: {
+          type: Type.OBJECT,
+          properties: {
+            takeaways: {
+              type: Type.ARRAY,
+              items: { type: Type.STRING },
+            },
+            formulas: {
+              type: Type.ARRAY,
+              items: {
+                type: Type.OBJECT,
+                properties: {
+                  label: { type: Type.STRING },
+                  expression: { type: Type.STRING },
+                  variables: { type: Type.STRING },
+                  note: { type: Type.STRING },
+                },
+                required: ['label', 'expression', 'variables', 'note'],
+              },
+            },
+            flashcards: {
+              type: Type.ARRAY,
+              items: {
+                type: Type.OBJECT,
+                properties: {
+                  id: { type: Type.STRING },
+                  front: { type: Type.STRING },
+                  back: { type: Type.STRING },
+                  beatRef: { type: Type.INTEGER },
+                },
+                required: ['id', 'front', 'back', 'beatRef'],
+              },
+            },
+            practiceQuiz: {
+              type: Type.ARRAY,
+              items: {
+                type: Type.OBJECT,
+                properties: {
+                  id: { type: Type.STRING },
+                  question: { type: Type.STRING },
+                  options: {
+                    type: Type.ARRAY,
+                    items: { type: Type.STRING },
+                  },
+                  correctIndex: { type: Type.INTEGER },
+                  explanation: { type: Type.STRING },
+                },
+                required: ['id', 'question', 'options', 'correctIndex', 'explanation'],
+              },
+            },
+          },
+          required: ['takeaways', 'formulas', 'flashcards', 'practiceQuiz'],
+        },
+      },
+    })
+  );
+
+  return JSON.parse((response.text || '{}').trim()) as Record<string, unknown>;
+}
+
+export type OrchestratorEvent =
+  | { type: 'status'; stage: string; message: string }
+  | { type: 'cache_hit'; key: string; title: string; lang: string }
+  | { type: 'meta'; title: string; lang: string }
+  | { type: 'plan'; plan: Record<string, unknown> }
+  | { type: 'scene'; index: number; scene: SceneRecord; repair: RepairSummary }
+  | { type: 'study_pack'; studyPack: Record<string, unknown> }
+  | { type: 'done'; totalScenes: number; nudgedCount: number; repairedCount: number; fromCache: boolean }
+  | { type: 'error'; message: string };
+
+function tryParseSingleSceneJson(raw: string): Record<string, unknown> | null {
+  const cleaned = raw.trim().replace(/^```(?:json)?\s*/i, '').replace(/```$/, '').trim();
+  const a = cleaned.indexOf('{');
+  const b = cleaned.lastIndexOf('}');
+  if (a < 0 || b <= a) return null;
+  try {
+    const obj = JSON.parse(cleaned.slice(a, b + 1)) as Record<string, unknown>;
+    return typeof obj.say === 'string' ? obj : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function orchestrateLessonGeneration(params: {
+  topic: string;
+  gradeLevel: string;
+  lang: string;
+  tier: 'quick' | 'default' | 'complex';
+  provider: string;
+  model?: string;
+  customEndpoint?: CustomEndpointConfig;
+  attachment?: MultimodalAttachment | null;
+  bypassCache?: boolean;
+  signal: AbortSignal;
+  emit: (event: OrchestratorEvent) => void;
+}): Promise<void> {
+  const { topic, gradeLevel, lang, tier, provider, model, customEndpoint, attachment, bypassCache, signal, emit } = params;
+
+  const cacheKey = buildLessonCacheKey({ topic, gradeLevel, lang, tier });
+  const canUseCache = !attachment && !bypassCache;
+
+  if (canUseCache) {
+    const cached = getCachedLesson(cacheKey);
+    if (cached && cached.scenes.length > 0) {
+      emit({ type: 'cache_hit', key: cacheKey, title: cached.title, lang: cached.lang });
+      if (cached.plan) emit({ type: 'plan', plan: cached.plan });
+      cached.scenes.forEach((sc, index) => {
+        emit({
+          type: 'scene',
+          index,
+          scene: sc as unknown as SceneRecord,
+          repair: { nudged: 0, moved: 0, renamed: 0, removedCount: 0, remainingErrorCount: 0, remainingErrors: [] },
+        });
+      });
+      if (cached.studyPack) emit({ type: 'study_pack', studyPack: cached.studyPack });
+      emit({
+        type: 'done',
+        totalScenes: cached.scenes.length,
+        nudgedCount: 0,
+        repairedCount: 0,
+        fromCache: true,
+      });
+      return;
+    }
+  }
+
+  const attachmentNote = attachment ? `${attachment.name} (${attachment.mimeType})` : undefined;
+
+  // Step 1: Plan beats
+  emit({ type: 'status', stage: 'planning', message: 'Planning lesson beats & spatial storyboard...' });
+  let plan: Record<string, unknown> | null = null;
+  let lessonTitle = topic.slice(0, 72);
+  let lessonLang = lang || 'en';
+
+  try {
+    const planText = await streamModelText({
+      cfg: { provider, model, tier: 'quick', customEndpoint },
+      prompt: buildServerPlanPrompt({ topic, gradeLevel, lang, attachmentNote }),
+      attachment,
+      signal,
+    });
+    if (signal.aborted) return;
+    const a = planText.indexOf('{');
+    const b = planText.lastIndexOf('}');
+    if (a >= 0 && b > a) {
+      const parsed = JSON.parse(planText.slice(a, b + 1)) as Record<string, unknown>;
+      if (Array.isArray(parsed.beats) && parsed.beats.length >= 3) {
+        plan = parsed;
+        if (typeof parsed.title === 'string' && parsed.title.trim()) lessonTitle = parsed.title.slice(0, 80);
+        if (typeof parsed.lang === 'string' && parsed.lang.trim()) lessonLang = parsed.lang;
+        emit({ type: 'meta', title: lessonTitle, lang: lessonLang });
+        emit({ type: 'plan', plan });
+      }
+    }
+  } catch (err) {
+    if (signal.aborted) return;
+    console.warn('Plan step fallback:', err instanceof Error ? err.message : err);
+  }
+
+  if (signal.aborted) return;
+  emit({ type: 'status', stage: 'drawing', message: 'Composing scenes & verifying board geometry...' });
+
+  // Step 2: Stream scene lines and verify/repair incrementally
+  const bufferState = { seen: 0 };
+  const verifiedScenes: SceneRecord[] = [];
+  let knownBoard = new Map<string, Set<string> | null>();
+  let priorDraws: SceneElement[] = [];
+  let totalNudged = 0;
+  let totalRepairedByModel = 0;
+
+  // Sequential queue ensures strict ordering when Tier-2 repair runs on an incoming scene
+  let queue: Promise<void> = Promise.resolve();
+  const enqueueObject = (obj: Record<string, unknown>) => {
+    queue = queue.then(async () => {
+      if (signal.aborted) return;
+
+      if (typeof obj.title === 'string' && !obj.say) {
+        lessonTitle = obj.title.slice(0, 80);
+        if (typeof obj.lang === 'string' && obj.lang.trim()) lessonLang = obj.lang;
+        emit({ type: 'meta', title: lessonTitle, lang: lessonLang });
+        return;
+      }
+      if (typeof obj.say !== 'string' || !obj.say.trim()) return;
+
+      const isFirst = verifiedScenes.length === 0;
+      let checked = repairSceneWithEngine({
+        rawScene: obj,
+        isFirst,
+        knownBefore: knownBoard,
+        priorDraws,
+      });
+
+      // Tier-2 surgical single-scene repair if elements were wiped or critical lint errors persisted
+      const needsModelRepair =
+        (checked.lintErrors.length > 0 && (checked.summary.removedCount > 0 || checked.scene.draw.length === 0)) ||
+        (Array.isArray(obj.draw) && obj.draw.length > 0 && checked.scene.draw.length === 0);
+
+      if (needsModelRepair && !signal.aborted) {
+        emit({
+          type: 'status',
+          stage: 'repairing',
+          message: `Refining Scene ${verifiedScenes.length + 1} geometry...`,
+        });
+        try {
+          const repairPrompt = buildRepairScenePrompt({
+            scene: checked.scene,
+            errors: checked.lintErrors.length ? checked.lintErrors : ['scene draw array had invalid geometry'],
+            knownIds: [...knownBoard.keys()],
+            lang: lessonLang,
+          });
+          const repairedText = await streamModelText({
+            cfg: { provider, model, tier: 'quick', customEndpoint },
+            prompt: repairPrompt,
+            signal,
+          });
+          const repObj = tryParseSingleSceneJson(repairedText);
+          if (repObj) {
+            const rechecked = repairSceneWithEngine({
+              rawScene: repObj,
+              isFirst,
+              knownBefore: knownBoard,
+              priorDraws,
+            });
+            if (rechecked.scene.draw.length >= checked.scene.draw.length) {
+              checked = rechecked;
+              checked.summary.repairedByModel = true;
+              totalRepairedByModel++;
+            }
+          }
+        } catch {
+          // keep Tier-1 repaired scene cleanly
+        }
+      }
+
+      knownBoard = checked.knownAfter;
+      priorDraws = checked.nextPriorDraws;
+      totalNudged += checked.summary.nudged;
+      const idx = verifiedScenes.length;
+      verifiedScenes.push(checked.scene);
+
+      emit({
+        type: 'scene',
+        index: idx,
+        scene: checked.scene,
+        repair: checked.summary,
+      });
+    });
+  };
+
+  await streamModelText({
+    cfg: { provider, model, tier, customEndpoint },
+    prompt: buildServerLessonPrompt({
+      topic,
+      plan,
+      gradeLevel,
+      lang: lessonLang,
+      attachmentNote,
+    }),
+    attachment,
+    signal,
+    onText: (full) => {
+      const objs = extractJsonLinesFromBuffer(bufferState, full);
+      for (const obj of objs) {
+        enqueueObject(obj);
+      }
+    },
+  });
+
+  await queue;
+  if (signal.aborted) return;
+
+  if (!verifiedScenes.length) {
+    throw new Error('The model finished without returning whiteboard scenes. Try a clearer prompt or another model.');
+  }
+
+  // Step 3: Build structured Study Companion Pack & persist to disk cache
+  emit({ type: 'status', stage: 'study_pack', message: 'Creating flashcards, formulas & mastery quiz...' });
+  let studyPack: Record<string, unknown> | null = null;
+  try {
+    studyPack = await generateStudyPackServer({
+      title: lessonTitle,
+      topic,
+      scenes: verifiedScenes,
+      plan,
+      gradeLevel,
+      model: provider === 'gemini' ? model : 'gemini-4-hydrogen',
+    });
+    if (studyPack && !signal.aborted) {
+      emit({ type: 'study_pack', studyPack });
+    }
+  } catch {
+    // non-fatal
+  }
+
+  if (!attachment) {
+    setCachedLesson(cacheKey, {
+      topic,
+      title: lessonTitle,
+      gradeLevel,
+      lang: lessonLang,
+      tier,
+      plan,
+      scenes: verifiedScenes as unknown as Array<Record<string, unknown>>,
+      studyPack,
+    });
+  }
+
+  emit({
+    type: 'done',
+    totalScenes: verifiedScenes.length,
+    nudgedCount: totalNudged,
+    repairedCount: totalRepairedByModel,
+    fromCache: false,
+  });
+}
+
+export async function regenerateSceneVariation(params: {
+  topic: string;
+  scenes: SceneRecord[];
+  sceneIndex: number;
+  mode: 'simpler' | 'deeper' | 'example' | 'relayout';
+  gradeLevel: string;
+  lang: string;
+  provider: string;
+  model?: string;
+  customEndpoint?: CustomEndpointConfig;
+  signal: AbortSignal;
+}): Promise<{ scene: SceneRecord; repair: RepairSummary }> {
+  const { topic, scenes, sceneIndex, mode, gradeLevel, lang, provider, model, customEndpoint, signal } = params;
+  const target = scenes[sceneIndex];
+  if (!target) {
+    throw new Error('Scene index out of range.');
+  }
+
+  const eng = getEngine();
+  // Reconstruct known ids and prior draws from preceding scenes up to sceneIndex
+  let knownBefore = new Map<string, Set<string> | null>();
+  let priorDraws: SceneElement[] = [];
+  for (let i = 0; i < sceneIndex; i++) {
+    const s = scenes[i];
+    if (s.clear) {
+      knownBefore = new Map();
+      priorDraws = [];
+    }
+    const draw = Array.isArray(s.draw) ? s.draw : [];
+    knownBefore = eng.Lint.knownAfter(draw, knownBefore);
+    priorDraws = priorDraws.concat(draw);
+  }
+  if (target.clear) {
+    knownBefore = new Map();
+    priorDraws = [];
+  }
+
+  const prompt = buildVariationScenePrompt({
+    topic,
+    scene: target,
+    mode,
+    knownIds: [...knownBefore.keys()],
+    gradeLevel,
+    lang,
+  });
+
+  const text = await streamModelText({
+    cfg: { provider, model, tier: mode === 'deeper' ? 'complex' : 'default', customEndpoint },
+    prompt,
+    signal,
+  });
+
+  const parsed = tryParseSingleSceneJson(text);
+  if (!parsed) {
+    throw new Error('Could not parse regenerated scene JSON from the model.');
+  }
+
+  const repaired = repairSceneWithEngine({
+    rawScene: {
+      ...parsed,
+      clear: target.clear,
+      beat: target.beat ?? sceneIndex + 1,
+    },
+    isFirst: sceneIndex === 0,
+    knownBefore,
+    priorDraws,
+  });
+
+  return {
+    scene: repaired.scene,
+    repair: repaired.summary,
+  };
+}

@@ -299,7 +299,7 @@ function buildEl(el){
       if(part.n){E.partNodes[part.n]=E.parts.slice(before).map(p=>p.node);const r=part.bbox;if(r)E.partBounds[part.n]=[tx+r[0]*sc,ty+r[1]*sc,tx+r[2]*sc,ty+r[3]*sc]}
     }
     for(const [name,p] of Object.entries(fig.anchors||{}))E.anchors[name]=[tx+p[0]*sc,ty+p[1]*sc];
-    if(el.label)label(E,el.label,c[0],ty+b[3]*sc+26,28,color);return E
+    if(el.label&&t!=='pill'&&t!=='equation')label(E,el.label,c[0],ty+b[3]*sc+26,28,color);return E
   }
 
   if(t==='text'){const c=refPt(el.at,[480,280]),size=SIZES[el.size]||SIZES.m,str=String(el.text||'').slice(0,240);if(!str){E.g.remove();return null}
@@ -313,9 +313,11 @@ function buildEl(el){
   if(t==='box'||t==='circle'){const c=refPt(el.at,[480,280]);E.center=c;let d,lbl=el.label!=null&&el.label!==''?String(el.label).slice(0,40):'',ls;
     if(t==='box'){let w=clamp(+el.w||2,.4,11)*CELL;const h=clamp(+el.h||1.2,.4,6.5)*CELL;ls=lbl.length<=2?46:w<150?30:34;
       if(lbl){const f=fitLabel(lbl,ls,w-24);ls=f.size;w=Math.min(11*CELL,Math.max(w,f.w+28))}   // the label always fits inside
-      const x0=c[0]-w/2,y0=c[1]-h/2,x1=c[0]+w/2,y1=c[1]+h/2,j=()=>(r()*2-1)*2.2;
-      const q=[[x0+j(),y0+j()],[x1+j(),y0+j()],[x1+j(),y1+j()],[x0+j(),y1+j()]];d='M'+PT(q[0]);
-      for(let i=1;i<=4;i++)d+=' '+wob(q[i-1],q[i%4],r,2.2);d+=' L'+PT([q[0][0]+(q[1][0]-q[0][0])*.05,q[0][1]])}
+      const x0=c[0]-w/2,y0=c[1]-h/2,x1=c[0]+w/2,y1=c[1]+h/2;
+      if(el.round){const rd=Math.min(18,w*.2,h*.25);
+        d=`M${f1(x0+rd)} ${f1(y0)} L${f1(x1-rd)} ${f1(y0)} Q${f1(x1)} ${f1(y0)} ${f1(x1)} ${f1(y0+rd)} L${f1(x1)} ${f1(y1-rd)} Q${f1(x1)} ${f1(y1)} ${f1(x1-rd)} ${f1(y1)} L${f1(x0+rd)} ${f1(y1)} Q${f1(x0)} ${f1(y1)} ${f1(x0)} ${f1(y1-rd)} L${f1(x0)} ${f1(y0+rd)} Q${f1(x0)} ${f1(y0)} ${f1(x0+rd)} ${f1(y0)} Z`;
+      }else{const j=()=>(r()*2-1)*2.2,q=[[x0+j(),y0+j()],[x1+j(),y0+j()],[x1+j(),y1+j()],[x0+j(),y1+j()]];d='M'+PT(q[0]);
+        for(let i=1;i<=4;i++)d+=' '+wob(q[i-1],q[i%4],r,2.2);d+=' L'+PT([q[0][0]+(q[1][0]-q[0][0])*.05,q[0][1]])}}
     else{let rr=clamp(+el.r||1,.3,3.5)*CELL;ls=lbl.length<=2?46:rr<70?28:34;const a0=r()*6.28,n=10,pts=[];
       if(lbl){const f=fitLabel(lbl,ls,rr*1.7-10);ls=f.size;rr=Math.min(3.5*CELL,Math.max(rr,(f.w+14)/1.7))}   // a chord near the middle is about 1.7 r wide
       for(let i=0;i<=n;i++){const a=a0+i*(2*Math.PI*1.06/n),k=1+(r()-.5)*.06;pts.push([c[0]+rr*k*Math.cos(a),c[1]+rr*k*Math.sin(a)])}
@@ -358,7 +360,8 @@ function buildEl(el){
     const len=Math.hypot(b[0]-a[0],b[1]-a[1])||1;
     if(len<8){E.g.remove();return null}
     let nx=-(b[1]-a[1])/len,ny=(b[0]-a[0])/len;const m=[(a[0]+b[0])/2+nx*cv*len*.5,(a[1]+b[1])/2+ny*cv*len*.5];
-    const d=way?'M'+way.map(PT).join(' L'):cv?`M${PT(a)} Q${PT(m)} ${PT(b)}`:`M${PT(a)} ${wob(a,b,r,2)}`;E.center=[(a[0]+b[0])/2,(a[1]+b[1])/2];E.pts=quadPts(a,cv?m:E.center,b);
+    const roundedElbowD=wpts=>{let s='M'+PT(wpts[0]);for(let k=1;k<wpts.length-1;k++){const p0=wpts[k-1],p1=wpts[k],p2=wpts[k+1],v1=[p1[0]-p0[0],p1[1]-p0[1]],v2=[p2[0]-p1[0],p2[1]-p1[1]],l1=Math.hypot(...v1)||1,l2=Math.hypot(...v2)||1,rd=Math.min(18,l1*.35,l2*.35);s+=` L${PT([p1[0]-v1[0]/l1*rd,p1[1]-v1[1]/l1*rd])} Q${PT(p1)} ${PT([p1[0]+v2[0]/l2*rd,p1[1]+v2[1]/l2*rd])}`}return s+' L'+PT(wpts[wpts.length-1])};
+    const d=way?roundedElbowD(way):cv?`M${PT(a)} Q${PT(m)} ${PT(b)}`:`M${PT(a)} ${wob(a,b,r,2)}`;E.center=[(a[0]+b[0])/2,(a[1]+b[1])/2];E.pts=quadPts(a,cv?m:E.center,b);
     if(way){E.center=[(way[1][0]+way[2][0])/2,(way[1][1]+way[2][1])/2];E.pts=[];for(let k=0;k<3;k++)E.pts.push(...quadPts(way[k],[(way[k][0]+way[k+1][0])/2,(way[k][1]+way[k+1][1])/2],way[k+1]))}
     if(el.dash||el.flow)addDashed(E,d,color,!!el.flow);else addPath(E,d,color);
     if(t==='arrow')addPath(E,arrowHead(b,way?[b[0]-way[2][0],b[1]-way[2][1]]:cv?[b[0]-m[0],b[1]-m[1]]:[b[0]-a[0],b[1]-a[1]]),color);
@@ -533,8 +536,9 @@ async function drawElement(el,tok,instant,max,frac){
   if(instant||S.reduce){finishEl(E);if(E.id)await refreshLinks(E,tok);return}   // reduced motion: no pen, no stroke animation
   // max = the voice's time until the next element (a clip's duration, as in HyperFrames/manim run_time): the pen fills it, faster when short, up to 2x slower when long, so it never finishes early and sits idle
   let ms=clamp(totalW(E)/.45,850,3400);if(max)ms=clamp(max,850,Math.min(ms*2,6000));
+  const penEase=u=>u<.5?4*u*u*u:1-Math.pow(-2*u+2,3)/2;
   penShow();
-  const ok=await tween(ms,p=>{applyEl(E,p);const q=penAtEl(E,p);if(q)penMove(q.pt,q.color)},tok);
+  const ok=await tween(ms,p=>{const ep=penEase(p);applyEl(E,ep);const q=penAtEl(E,ep);if(q)penMove(q.pt,q.color)},tok);
   if(ok){penHide();finishEl(E);if(E.id)await refreshLinks(E,tok)}}
 
 /* Models "move" a thing by drawing it again in a later scene instead of erasing it first ("wire loop" twice, side by side).
@@ -554,5 +558,16 @@ async function camera(box,k,tok){const a=S.vb||[0,0,W,H];let b=[0,0,W,H];
 /* ---------- board state ---------- */
 function clearNow(){if(!board||!layer||!defs)return;S.vb=null;board.setAttribute('viewBox','0 0 '+W+' '+H);items=[];S.els=[];if(typeof clearDebug==='function')clearDebug();layer.replaceChildren();defs.replaceChildren();S.ids.clear();layer.style.opacity=1;layer.style.transition='none'}
 async function clearBoard(tok){if(!layer){return}if(layer.childNodes.length){layer.style.transition='opacity .28s';layer.style.opacity=0;await sleepRaw(300)}if(tok===S.token)clearNow()}
+async function autoFrame(tok){
+  if(S.dry||S.reduce||typeof Layout==='undefined'||!Layout.frameScene||S.vb)return;
+  const body=S.els.filter(E=>E.bbox&&E.src).map(E=>({
+    kind:E.kind||E.src.t,bbox:E.bbox,labelBox:E.labelBox,
+    title:E.src.t==='text'&&(E.src.size==='xl'||E.src.size==='l')&&E.center&&E.center[1]<140
+  }));
+  const f=Layout.frameScene(body,{minZoom:1.28,maxZoom:1.52});
+  if(!f)return;
+  const cx=f.from[0],cy=f.from[1],w=W/f.s,h=H/f.s;
+  await camera([cx-w/2,cy-h/2,cx+w/2,cy+h/2],f.s,tok);
+}
 window.WT_BIND_BOARD=bindBoard;
-window.WT_ENGINE={S,bindBoard,clearNow,clearBoard,drawEl,fontsReady,refInfo,refPt,refBounds,penShow,penHide,camera};
+window.WT_ENGINE={S,bindBoard,clearNow,clearBoard,drawEl,fontsReady,refInfo,refPt,refBounds,penShow,penHide,camera,autoFrame};

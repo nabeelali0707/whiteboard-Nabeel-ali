@@ -156,3 +156,22 @@ export interface CuratedTopicMeta {
   studyPack: StudyCompanionPack;
   socraticQuiz?: SocraticQuizItem[];
 }
+
+export interface MultimodalAttachment {
+  name: string;
+  mimeType: string;
+  base64Data: string;
+  sizeBytes?: number;
+}
+
+export type SceneVariationMode = 'simpler' | 'deeper' | 'example' | 'relayout';
+
+export interface SceneRepairSummary {
+  nudged: number;
+  moved: number;
+  renamed: number;
+  removedCount: number;
+  remainingErrorCount: number;
+  remainingErrors: string[];
+  repairedByModel?: boolean;
+}

@@ -8,6 +8,7 @@ import {
   Download,
   FileText,
   Mic,
+  Paperclip,
   Printer,
   RotateCw,
   Send,
@@ -23,15 +24,15 @@ import type {
   GradeLevel,
   LessonLang,
   LessonPlan,
+  MultimodalAttachment,
   SavedLesson,
+  SceneVariationMode,
   ServerConfigResponse,
   StudyCompanionPack,
   WhiteboardScene,
 } from '../types/whiteboard';
 import {
   buildFollowUpPrompt,
-  buildLessonPrompt,
-  buildPlanPrompt,
   makeJsonLineExtractor,
   normalizeScene,
 } from '../lib/prompts';
@@ -87,6 +88,9 @@ export const StudioPage: React.FC<StudioPageProps> = ({
   const [micActive, setMicActive] = useState(false);
   const [showPrintGuide, setShowPrintGuide] = useState(false);
   const [studyPackLoading, setStudyPackLoading] = useState(false);
+  const [attachment, setAttachment] = useState<MultimodalAttachment | null>(null);
+  const [regenMode, setRegenMode] = useState<SceneVariationMode | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   // Flashcard state
   const [cardIndex, setCardIndex] = useState(0);
@@ -188,6 +192,36 @@ export const StudioPage: React.FC<StudioPageProps> = ({
     }
   }, [onSaveLesson, onUpdateActiveLesson, settings.modelId, settings.providerId]);
 
+  const handleAttachFile = (file: File | undefined | null) => {
+    if (!file) return;
+    if (file.size > 4 * 1024 * 1024) {
+      setErrorBanner('Attachments must be 4 MB or smaller (PNG, JPEG, WEBP, PDF, or text notes).');
+      return;
+    }
+    const mime =
+      file.type ||
+      (/\.(md|txt|csv)$/i.test(file.name) ? 'text/plain' : /\.pdf$/i.test(file.name) ? 'application/pdf' : '');
+    if (!/^(image\/(png|jpeg|webp|gif)|application\/pdf|text\/(plain|markdown|csv))$/i.test(mime)) {
+      setErrorBanner('Unsupported file type. Upload a PNG, JPEG, WEBP, PDF, or text/markdown note.');
+      return;
+    }
+    setErrorBanner(null);
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = typeof reader.result === 'string' ? reader.result : '';
+      const comma = result.indexOf(',');
+      const base64Data = comma >= 0 ? result.slice(comma + 1) : '';
+      if (!base64Data) return;
+      setAttachment({
+        name: file.name.slice(0, 80),
+        mimeType: mime,
+        base64Data,
+        sizeBytes: file.size,
+      });
+    };
+    reader.readAsDataURL(file);
+  };
+
   const generateLesson = useCallback(
     async (rawQ: string, targetGrade: GradeLevel) => {
       const q = rawQ.trim();
@@ -200,15 +234,20 @@ export const StudioPage: React.FC<StudioPageProps> = ({
       setPlaying(false);
       setGenerating(true);
       setErrorBanner(null);
-      setStatusMessage('Planning lesson beats & visual storyboard...');
+      setStatusMessage('Planning lesson beats & spatial storyboard...');
       setFocusedElement(null);
+
+      const customEndpoint =
+        settings.providerId === 'custom'
+          ? settings.customProviders.find((c) => c.modelId === settings.modelId) || settings.customProviders[0]
+          : undefined;
 
       const newId = `lesson_${Date.now().toString(36)}`;
       let currentLesson: SavedLesson = {
         id: newId,
         title: q.slice(0, 72),
         topic: q,
-        subject: 'Custom Lesson',
+        subject: attachment ? 'Attachment Lesson' : 'Custom Lesson',
         gradeLevel: targetGrade,
         lang,
         createdAt: Date.now(),
@@ -221,93 +260,128 @@ export const StudioPage: React.FC<StudioPageProps> = ({
       onUpdateActiveLesson(currentLesson);
 
       try {
-        // Step 1: Plan beats
-        let plan: LessonPlan | null = null;
-        try {
-          const planText = await callLlmStream(buildPlanPrompt(q, targetGrade, lang), 'quick', ctl.signal, () => {});
-          const firstBrace = planText.indexOf('{');
-          const lastBrace = planText.lastIndexOf('}');
-          if (firstBrace >= 0 && lastBrace > firstBrace) {
-            const parsed = JSON.parse(planText.slice(firstBrace, lastBrace + 1)) as LessonPlan;
-            if (Array.isArray(parsed.beats) && parsed.beats.length >= 3) {
-              plan = parsed;
-              currentLesson = {
-                ...currentLesson,
-                title: parsed.title || currentLesson.title,
-                lang: parsed.lang || lang,
-                plan,
-              };
-              onUpdateActiveLesson(currentLesson);
+        const res = await fetch('/api/generate-lesson', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            topic: q,
+            gradeLevel: targetGrade,
+            lang,
+            tier,
+            provider: settings.providerId,
+            model: settings.modelId,
+            customEndpoint,
+            attachment: attachment
+              ? { name: attachment.name, mimeType: attachment.mimeType, base64Data: attachment.base64Data }
+              : null,
+          }),
+          signal: ctl.signal,
+        });
+
+        if (!res.ok || !res.body) {
+          const err = await res.json().catch(() => ({ message: `Server returned HTTP ${res.status}` }));
+          throw new Error(err.message || 'Lesson generation failed.');
+        }
+
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let ndjsonBuf = '';
+        let collectedScenes: WhiteboardScene[] = [];
+        let gotStudyPack = false;
+        let startedPlayback = false;
+
+        const handleEvent = (ev: Record<string, unknown>) => {
+          const type = String(ev.type || '');
+          if (type === 'status' && typeof ev.message === 'string') {
+            if (!startedPlayback) setStatusMessage(ev.message);
+          } else if (type === 'cache_hit') {
+            currentLesson = {
+              ...currentLesson,
+              title: typeof ev.title === 'string' ? ev.title : currentLesson.title,
+              lang: typeof ev.lang === 'string' ? ev.lang : currentLesson.lang,
+            };
+          } else if (type === 'meta') {
+            currentLesson = {
+              ...currentLesson,
+              title: typeof ev.title === 'string' ? ev.title : currentLesson.title,
+              lang: typeof ev.lang === 'string' ? ev.lang : currentLesson.lang,
+            };
+            onUpdateActiveLesson(currentLesson);
+          } else if (type === 'plan' && ev.plan && typeof ev.plan === 'object') {
+            const parsedPlan = ev.plan as LessonPlan;
+            currentLesson = {
+              ...currentLesson,
+              title: parsedPlan.title || currentLesson.title,
+              lang: parsedPlan.lang || currentLesson.lang,
+              plan: parsedPlan,
+            };
+            onUpdateActiveLesson(currentLesson);
+          } else if (type === 'scene' && ev.scene && typeof ev.scene === 'object') {
+            const sc = ev.scene as WhiteboardScene;
+            collectedScenes = [...collectedScenes, sc];
+            currentLesson = {
+              ...currentLesson,
+              scenes: collectedScenes,
+              updatedAt: Date.now(),
+            };
+            onUpdateActiveLesson(currentLesson);
+            if (!startedPlayback) {
+              startedPlayback = true;
+              setStatusMessage(null);
+              setActiveSceneIndex(0);
+              setPlaying(true);
+            }
+          } else if (type === 'study_pack' && ev.studyPack && typeof ev.studyPack === 'object') {
+            gotStudyPack = true;
+            currentLesson = {
+              ...currentLesson,
+              studyPack: ev.studyPack as StudyCompanionPack,
+              updatedAt: Date.now(),
+            };
+            onUpdateActiveLesson(currentLesson);
+          } else if (type === 'error') {
+            throw new Error(String(ev.message || 'Lesson orchestration failed.'));
+          }
+        };
+
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          ndjsonBuf += decoder.decode(value, { stream: true });
+          let nl: number;
+          while ((nl = ndjsonBuf.indexOf('\n')) >= 0) {
+            const line = ndjsonBuf.slice(0, nl).trim();
+            ndjsonBuf = ndjsonBuf.slice(nl + 1);
+            if (!line) continue;
+            try {
+              handleEvent(JSON.parse(line) as Record<string, unknown>);
+            } catch (parseErr) {
+              if (parseErr instanceof Error && parseErr.message && !parseErr.message.includes('JSON')) {
+                throw parseErr;
+              }
             }
           }
-        } catch (err) {
-          if (ctl.signal.aborted) return;
-          // proceed directly to scenes if planning returned non-JSON
-          console.warn('Plan fallback:', err);
+        }
+        if (ndjsonBuf.trim()) {
+          handleEvent(JSON.parse(ndjsonBuf.trim()) as Record<string, unknown>);
         }
 
         if (ctl.signal.aborted) return;
-        setStatusMessage('Drawing Scene 1 on the board...');
-
-        // Step 2: Stream scenes line-by-line
-        const extractor = makeJsonLineExtractor();
-        const collectedScenes: WhiteboardScene[] = [];
-        let lessonTitle = currentLesson.title;
-        let lessonLang = currentLesson.lang;
-        let startedPlayback = false;
-
-        await callLlmStream(
-          buildLessonPrompt(q, plan, targetGrade, lang),
-          tier,
-          ctl.signal,
-          (text) => {
-            if (ctl.signal.aborted) return;
-            const objs = extractor(text);
-            for (const obj of objs) {
-              if (typeof obj.title === 'string' && !obj.say) {
-                lessonTitle = obj.title.slice(0, 80);
-                if (typeof obj.lang === 'string') lessonLang = obj.lang;
-                continue;
-              }
-              if (typeof obj.say !== 'string' || !obj.say.trim()) continue;
-              const norm = normalizeScene(obj, collectedScenes.length === 0);
-              collectedScenes.push(norm);
-
-              currentLesson = {
-                ...currentLesson,
-                title: lessonTitle,
-                lang: lessonLang,
-                scenes: [...collectedScenes],
-                updatedAt: Date.now(),
-              };
-              onUpdateActiveLesson(currentLesson);
-
-              if (!startedPlayback) {
-                startedPlayback = true;
-                setStatusMessage(null);
-                setActiveSceneIndex(0);
-                setPlaying(true);
-              }
-            }
-          }
-        );
-
-        if (ctl.signal.aborted) return;
         if (!collectedScenes.length) {
-          throw new Error('The model finished without returning whiteboard scenes. Please try again or pick another model in Settings.');
+          throw new Error('The model finished without returning whiteboard scenes. Try another prompt or model.');
         }
 
         const finalized: SavedLesson = {
           ...currentLesson,
-          title: lessonTitle,
-          lang: lessonLang,
           scenes: collectedScenes,
           updatedAt: Date.now(),
         };
         onUpdateActiveLesson(finalized);
         await onSaveLesson(finalized);
         setStatusMessage(null);
-        fetchStudyPack(finalized);
+        if (!gotStudyPack) {
+          fetchStudyPack(finalized);
+        }
       } catch (err) {
         if (ctl.signal.aborted) {
           setStatusMessage(null);
@@ -323,8 +397,55 @@ export const StudioPage: React.FC<StudioPageProps> = ({
         setGenerating(false);
       }
     },
-    [callLlmStream, fetchStudyPack, lang, onSaveLesson, onUpdateActiveLesson, tier]
+    [attachment, fetchStudyPack, lang, onSaveLesson, onUpdateActiveLesson, settings.customProviders, settings.modelId, settings.providerId, tier]
   );
+
+  const handleRegenerateScene = async (mode: SceneVariationMode) => {
+    const lesson = activeLessonRef.current;
+    if (!lesson || !lesson.scenes.length || regenMode || generating) return;
+
+    setPlaying(false);
+    setRegenMode(mode);
+    setErrorBanner(null);
+
+    const customEndpoint =
+      settings.providerId === 'custom'
+        ? settings.customProviders.find((c) => c.modelId === settings.modelId) || settings.customProviders[0]
+        : undefined;
+
+    try {
+      const r = await fetch('/api/regenerate-scene', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          topic: lesson.topic || lesson.title,
+          scenes: lesson.scenes,
+          sceneIndex: activeSceneIndex,
+          mode,
+          gradeLevel,
+          lang: lesson.lang || lang,
+          provider: settings.providerId,
+          model: settings.modelId,
+          customEndpoint,
+        }),
+      });
+      const data = (await r.json()) as { scene?: WhiteboardScene; message?: string };
+      if (!r.ok || !data.scene) {
+        throw new Error(data.message || 'Scene regeneration failed.');
+      }
+
+      const nextScenes = [...lesson.scenes];
+      nextScenes[activeSceneIndex] = data.scene;
+      const updated: SavedLesson = { ...lesson, scenes: nextScenes, updatedAt: Date.now() };
+      onUpdateActiveLesson(updated);
+      await onSaveLesson(updated);
+      setPlaying(true);
+    } catch (err) {
+      setErrorBanner(err instanceof Error ? err.message : 'Could not regenerate scene.');
+    } finally {
+      setRegenMode(null);
+    }
+  };
 
   // Trigger pending question launched from Landing or Topic Explorer
   useEffect(() => {
@@ -540,136 +661,188 @@ export const StudioPage: React.FC<StudioPageProps> = ({
 
   return (
     <div className="mx-auto max-w-[1360px] px-6 py-6 space-y-6">
-      {/* Studio Question & Preset Bar */}
+      {/* Studio Question, Multimodal Attachment & Preset Bar */}
       <form
         onSubmit={(e) => {
           e.preventDefault();
           generateLesson(question, gradeLevel);
         }}
-        className="rounded-xl border border-[var(--rule)] bg-[var(--surface)] p-4 flex flex-col lg:flex-row items-stretch lg:items-center gap-3"
+        onDragOver={(e) => e.preventDefault()}
+        onDrop={(e) => {
+          e.preventDefault();
+          handleAttachFile(e.dataTransfer.files?.[0]);
+        }}
+        className="rounded-xl border border-[var(--rule)] bg-[var(--surface)] p-4 space-y-3"
       >
-        <input
-          type="text"
-          maxLength={200}
-          value={question}
-          onChange={(e) => setQuestion(e.target.value)}
-          placeholder="Ask any question (e.g., How does Dijkstra's algorithm work?)"
-          aria-label="Lesson topic or question"
-          className="flex-1 min-w-0 rounded-lg border border-[var(--rule)] bg-[var(--paper)] px-3.5 py-2.5 text-sm text-[var(--ink)] placeholder:text-[var(--ink-muted)] focus:border-[var(--cobalt)] focus:outline-none"
-        />
-
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
-          <select
-            aria-label="Grade level preset"
-            value={gradeLevel}
-            onChange={(e) => setGradeLevel(e.target.value as GradeLevel)}
-            className="rounded-lg border border-[var(--rule)] bg-[var(--paper)] px-2.5 py-2 text-xs font-medium text-[var(--ink)] cursor-pointer"
-          >
-            <option value="elementary">Elementary</option>
-            <option value="high_school">High School</option>
-            <option value="university">University</option>
-            <option value="visual">Visual Intuition</option>
-          </select>
-
-          <select
-            aria-label="Depth and speed tier"
-            value={tier}
-            onChange={(e) => setTier(e.target.value as DepthTier)}
-            className="rounded-lg border border-[var(--rule)] bg-[var(--paper)] px-2.5 py-2 text-xs font-medium text-[var(--ink)] cursor-pointer"
-          >
-            <option value="quick">Fast</option>
-            <option value="default">Balanced</option>
-            <option value="complex">Deep</option>
-          </select>
-
-          <select
-            aria-label="Lesson language"
-            value={lang}
-            onChange={(e) => setLang(e.target.value as LessonLang)}
-            className="rounded-lg border border-[var(--rule)] bg-[var(--paper)] px-2.5 py-2 text-xs font-medium text-[var(--ink)] cursor-pointer"
-          >
-            <option value="en">English</option>
-            <option value="hi">Hindi</option>
-            <option value="ar">Arabic</option>
-            <option value="ur">Urdu</option>
-            <option value="es">Spanish</option>
-            <option value="fr">French</option>
-          </select>
-
-          {/* Inline Gemini & Custom Provider Model Picker */}
-          <div className="inline-flex items-center rounded-lg border border-[var(--rule)] bg-[var(--paper)] overflow-hidden">
-            <span className="pl-2.5 pr-1 text-[var(--cobalt)]" aria-hidden="true">
-              <Cpu className="w-3.5 h-3.5" />
-            </span>
-            <select
-              aria-label="Select AI model"
-              value={activePickerValue}
+        <div className="flex flex-col lg:flex-row items-stretch lg:items-center gap-3">
+          <div className="flex flex-1 min-w-0 items-center gap-2">
+            <input
+              type="text"
+              maxLength={240}
+              value={question}
+              onChange={(e) => setQuestion(e.target.value)}
+              placeholder="Ask any question or attach a diagram, PDF, or notes..."
+              aria-label="Lesson topic or question"
+              className="flex-1 min-w-0 rounded-lg border border-[var(--rule)] bg-[var(--paper)] px-3.5 py-2.5 text-sm text-[var(--ink)] placeholder:text-[var(--ink-muted)] focus:border-[var(--cobalt)] focus:outline-none"
+            />
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/png,image/jpeg,image/webp,application/pdf,.txt,.md,.csv"
+              className="hidden"
               onChange={(e) => {
-                const raw = e.target.value;
-                if (raw === '__manage__') {
-                  onNavigate('settings');
-                  return;
-                }
-                const sep = raw.indexOf('::');
-                if (sep > 0) {
-                  const providerId = raw.slice(0, sep);
-                  const modelId = raw.slice(sep + 2);
-                  onUpdateSettings({ ...settings, providerId, modelId });
-                }
+                handleAttachFile(e.target.files?.[0]);
+                e.target.value = '';
               }}
-              className="bg-transparent py-2 pl-1 pr-2 text-xs font-medium text-[var(--ink)] cursor-pointer focus:outline-none"
-            >
-              {modelGroups.map((prov) => (
-                <optgroup key={prov.id} label={prov.configured ? prov.label : `${prov.label} (Server Key Needed)`}>
-                  {prov.models.map((m) => (
-                    <option key={`${prov.id}::${m.id}`} value={`${prov.id}::${m.id}`} disabled={!prov.configured}>
-                      {m.label}
-                    </option>
-                  ))}
-                </optgroup>
-              ))}
-              {settings.customProviders.length > 0 && (
-                <optgroup label="Custom Endpoints">
-                  {settings.customProviders.map((cp) => (
-                    <option key={cp.id} value={`custom::${cp.modelId}`}>
-                      {cp.label} ({cp.modelId})
-                    </option>
-                  ))}
-                </optgroup>
-              )}
-              <option value="__manage__">+ Add custom provider...</option>
-            </select>
+            />
             <button
               type="button"
-              onClick={() => onNavigate('settings')}
-              title="Model & provider settings"
-              aria-label="Open model and provider settings"
-              className="px-2 py-2 border-l border-[var(--rule)] text-[var(--ink-muted)] hover:text-[var(--ink)] cursor-pointer"
+              onClick={() => fileInputRef.current?.click()}
+              title="Attach image, PDF, or study notes (up to 4 MB)"
+              aria-label="Attach image, PDF, or notes"
+              className={`shrink-0 p-2.5 rounded-lg border transition-colors cursor-pointer ${
+                attachment
+                  ? 'border-[var(--cobalt)] bg-blue-50/50 dark:bg-blue-950/30 text-[var(--cobalt)]'
+                  : 'border-[var(--rule)] bg-[var(--paper)] text-[var(--ink-muted)] hover:text-[var(--ink)]'
+              }`}
             >
-              <SettingsIcon className="w-3.5 h-3.5" />
+              <Paperclip className="w-4 h-4" />
             </button>
           </div>
 
-          {generating ? (
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <select
+              aria-label="Grade level preset"
+              value={gradeLevel}
+              onChange={(e) => setGradeLevel(e.target.value as GradeLevel)}
+              className="rounded-lg border border-[var(--rule)] bg-[var(--paper)] px-2.5 py-2 text-xs font-medium text-[var(--ink)] cursor-pointer"
+            >
+              <option value="elementary">Elementary</option>
+              <option value="high_school">High School</option>
+              <option value="university">University</option>
+              <option value="visual">Visual Intuition</option>
+            </select>
+
+            <select
+              aria-label="Depth and speed tier"
+              value={tier}
+              onChange={(e) => setTier(e.target.value as DepthTier)}
+              className="rounded-lg border border-[var(--rule)] bg-[var(--paper)] px-2.5 py-2 text-xs font-medium text-[var(--ink)] cursor-pointer"
+            >
+              <option value="quick">Fast</option>
+              <option value="default">Balanced</option>
+              <option value="complex">Deep</option>
+            </select>
+
+            <select
+              aria-label="Lesson language"
+              value={lang}
+              onChange={(e) => setLang(e.target.value as LessonLang)}
+              className="rounded-lg border border-[var(--rule)] bg-[var(--paper)] px-2.5 py-2 text-xs font-medium text-[var(--ink)] cursor-pointer"
+            >
+              <option value="en">English</option>
+              <option value="hi">Hindi</option>
+              <option value="ar">Arabic</option>
+              <option value="ur">Urdu</option>
+              <option value="es">Spanish</option>
+              <option value="fr">French</option>
+            </select>
+
+            {/* Inline Gemini & Custom Provider Model Picker */}
+            <div className="inline-flex items-center rounded-lg border border-[var(--rule)] bg-[var(--paper)] overflow-hidden">
+              <span className="pl-2.5 pr-1 text-[var(--cobalt)]" aria-hidden="true">
+                <Cpu className="w-3.5 h-3.5" />
+              </span>
+              <select
+                aria-label="Select AI model"
+                value={activePickerValue}
+                onChange={(e) => {
+                  const raw = e.target.value;
+                  if (raw === '__manage__') {
+                    onNavigate('settings');
+                    return;
+                  }
+                  const sep = raw.indexOf('::');
+                  if (sep > 0) {
+                    const providerId = raw.slice(0, sep);
+                    const modelId = raw.slice(sep + 2);
+                    onUpdateSettings({ ...settings, providerId, modelId });
+                  }
+                }}
+                className="bg-transparent py-2 pl-1 pr-2 text-xs font-medium text-[var(--ink)] cursor-pointer focus:outline-none"
+              >
+                {modelGroups.map((prov) => (
+                  <optgroup key={prov.id} label={prov.configured ? prov.label : `${prov.label} (Server Key Needed)`}>
+                    {prov.models.map((m) => (
+                      <option key={`${prov.id}::${m.id}`} value={`${prov.id}::${m.id}`} disabled={!prov.configured}>
+                        {m.label}
+                      </option>
+                    ))}
+                  </optgroup>
+                ))}
+                {settings.customProviders.length > 0 && (
+                  <optgroup label="Custom Endpoints">
+                    {settings.customProviders.map((cp) => (
+                      <option key={cp.id} value={`custom::${cp.modelId}`}>
+                        {cp.label} ({cp.modelId})
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
+                <option value="__manage__">+ Add custom provider...</option>
+              </select>
+              <button
+                type="button"
+                onClick={() => onNavigate('settings')}
+                title="Model & provider settings"
+                aria-label="Open model and provider settings"
+                className="px-2 py-2 border-l border-[var(--rule)] text-[var(--ink-muted)] hover:text-[var(--ink)] cursor-pointer"
+              >
+                <SettingsIcon className="w-3.5 h-3.5" />
+              </button>
+            </div>
+
+            {generating ? (
+              <button
+                type="button"
+                onClick={handleStopGeneration}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-red-600 hover:bg-red-700 px-4 py-2 text-xs font-semibold text-white whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <Square className="w-3.5 h-3.5" />
+                <span>Stop</span>
+              </button>
+            ) : (
+              <button
+                type="submit"
+                disabled={!question.trim()}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-[#D97724] hover:bg-[#B85F18] disabled:opacity-45 px-4 py-2 text-xs font-semibold text-white whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>Create Lesson</span>
+              </button>
+            )}
+          </div>
+        </div>
+
+        {attachment && (
+          <div className="flex items-center justify-between gap-3 rounded-lg border border-[var(--rule)] bg-[var(--paper)] px-3 py-2 text-xs">
+            <div className="flex items-center gap-2 min-w-0">
+              <FileText className="w-3.5 h-3.5 text-[var(--cobalt)] shrink-0" />
+              <span className="font-medium text-[var(--ink)] truncate">{attachment.name}</span>
+              <span className="text-[var(--ink-muted)] shrink-0">
+                ({attachment.mimeType.split('/')[1]?.toUpperCase() || 'FILE'})
+              </span>
+            </div>
             <button
               type="button"
-              onClick={handleStopGeneration}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-red-600 hover:bg-red-700 px-4 py-2 text-xs font-semibold text-white whitespace-nowrap shrink-0 cursor-pointer"
+              onClick={() => setAttachment(null)}
+              aria-label="Remove attached file"
+              className="text-[var(--ink-muted)] hover:text-[var(--ink)] cursor-pointer shrink-0"
             >
-              <Square className="w-3.5 h-3.5" />
-              <span>Stop</span>
+              <X className="w-3.5 h-3.5" />
             </button>
-          ) : (
-            <button
-              type="submit"
-              disabled={!question.trim()}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-[#D97724] hover:bg-[#B85F18] disabled:opacity-45 px-4 py-2 text-xs font-semibold text-white whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              <Sparkles className="w-3.5 h-3.5" />
-              <span>Create Lesson</span>
-            </button>
-          )}
-        </div>
+          </div>
+        )}
       </form>
 
       {errorBanner && (
@@ -754,36 +927,33 @@ export const StudioPage: React.FC<StudioPageProps> = ({
             </div>
           )}
 
-          {/* Mid-Lesson Follow-up Question & Export Bar */}
+          {/* Mid-Lesson Scene Variations, Follow-up Question & Export Bar */}
           {activeLesson && activeLesson.scenes.length > 0 && (
             <div className="rounded-xl border border-[var(--rule)] bg-[var(--surface)] p-4 space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
+              {/* Per-Scene Variation Depth Regeneration */}
+              <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[var(--rule)]">
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="text-xs text-[var(--ink-muted)] mr-1">Ask mid-lesson:</span>
-                  {['Explain more simply', 'Show a concrete example'].map((chip) => (
+                  <span className="text-xs font-medium text-[var(--ink-muted)] mr-1">
+                    Refine Scene {activeSceneIndex + 1}:
+                  </span>
+                  {(
+                    [
+                      { mode: 'simpler', label: 'Simpler' },
+                      { mode: 'deeper', label: 'Deeper' },
+                      { mode: 'example', label: 'Example' },
+                      { mode: 'relayout', label: 'Re-layout' },
+                    ] as const
+                  ).map((item) => (
                     <button
-                      key={chip}
+                      key={item.mode}
                       type="button"
-                      disabled={followUpBusy}
-                      onClick={() => handleFollowUp(chip)}
-                      className="rounded-md border border-[var(--rule)] bg-[var(--paper)] hover:border-[var(--cobalt)] px-2.5 py-1 text-xs font-medium text-[var(--ink)] cursor-pointer disabled:opacity-50"
+                      disabled={Boolean(regenMode) || generating}
+                      onClick={() => handleRegenerateScene(item.mode)}
+                      className="rounded-md border border-[var(--rule)] bg-[var(--paper)] hover:border-[#D97724] px-2.5 py-1 text-xs font-medium text-[var(--ink)] cursor-pointer disabled:opacity-50 whitespace-nowrap"
                     >
-                      {chip}
+                      {regenMode === item.mode ? 'Updating...' : item.label}
                     </button>
                   ))}
-                  {focusedElement && (
-                    <span className="inline-flex items-center gap-1 rounded-md bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800 px-2 py-1 text-xs font-medium text-[var(--cobalt)]">
-                      <span>About: {focusedElement.label}</span>
-                      <button
-                        type="button"
-                        onClick={() => setFocusedElement(null)}
-                        aria-label="Clear focused element"
-                        className="cursor-pointer"
-                      >
-                        <X className="w-3 h-3" />
-                      </button>
-                    </span>
-                  )}
                 </div>
 
                 <div className="flex items-center gap-2">
@@ -804,6 +974,34 @@ export const StudioPage: React.FC<StudioPageProps> = ({
                     <span>JSON</span>
                   </button>
                 </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-xs text-[var(--ink-muted)] mr-1">Ask mid-lesson:</span>
+                {['Explain more simply', 'Show a concrete example'].map((chip) => (
+                  <button
+                    key={chip}
+                    type="button"
+                    disabled={followUpBusy}
+                    onClick={() => handleFollowUp(chip)}
+                    className="rounded-md border border-[var(--rule)] bg-[var(--paper)] hover:border-[var(--cobalt)] px-2.5 py-1 text-xs font-medium text-[var(--ink)] cursor-pointer disabled:opacity-50"
+                  >
+                    {chip}
+                  </button>
+                ))}
+                {focusedElement && (
+                  <span className="inline-flex items-center gap-1 rounded-md bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800 px-2 py-1 text-xs font-medium text-[var(--cobalt)]">
+                    <span>About: {focusedElement.label}</span>
+                    <button
+                      type="button"
+                      onClick={() => setFocusedElement(null)}
+                      aria-label="Clear focused element"
+                      className="cursor-pointer"
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  </span>
+                )}
               </div>
 
               <form

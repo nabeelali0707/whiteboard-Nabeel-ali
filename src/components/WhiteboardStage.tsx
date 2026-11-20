@@ -42,6 +42,7 @@ declare global {
       drawEl: (el: unknown, tok: number, instant?: boolean, maxMs?: number, frac?: number) => Promise<void>;
       fontsReady: () => Promise<void>;
       penHide: () => void;
+      autoFrame?: (tok: number) => Promise<void>;
     };
     Lint?: {
       scene: (sc: WhiteboardScene, known: Set<string>) => { draw: WhiteboardScene['draw']; issues: string[] };
@@ -357,6 +358,9 @@ export const WhiteboardStage: React.FC<WhiteboardStageProps> = ({
           await engine.drawEl(el, tok, false, perElBudget);
         }
         engine.penHide();
+        if (scene.clear && playingRef.current && !cancelled && tokenRef.current === tok) {
+          await engine.autoFrame?.(tok);
+        }
       })();
 
       const speechPromise = speakScene(scene.say, tok, (charIdx) => {

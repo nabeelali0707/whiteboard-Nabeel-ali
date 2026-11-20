@@ -1,7 +1,7 @@
 /* Pure, bounded figure geometry. Model fields become SVG paths, never markup. */
 const Figures=(()=>{
   const colors=['ink','blue','red','green','orange','purple'];
-  const kinds=new Set(['group','ellipse','poly','diamond','cylinder','cloud','star','angle','brace','numberline','bars','pie','table','timeline','grid']);
+  const kinds=new Set(['group','ellipse','poly','diamond','cylinder','cloud','star','angle','brace','pill','circuit','equation','numberline','bars','pie','table','timeline','grid']);
   const num=(v,d=0)=>typeof v==='number'&&Number.isFinite(v)?v:d;
   const cap=(v,lo=0,hi=100)=>Math.max(lo,Math.min(hi,v));
   const point=(v,d=[50,50])=>Array.isArray(v)&&v.length>=2&&v.slice(0,2).every(x=>typeof x==='number'&&Number.isFinite(x))?v.slice(0,2).map(x=>cap(x)):d.slice();
@@ -11,15 +11,15 @@ const Figures=(()=>{
   const union=rs=>[Math.min(...rs.map(r=>r[0])),Math.min(...rs.map(r=>r[1])),Math.max(...rs.map(r=>r[2])),Math.max(...rs.map(r=>r[3]))];
   const name=v=>typeof v==='string'&&/^[A-Za-z0-9_-]{1,40}$/.test(v)?v:undefined;
   function path(source){
-    if(typeof source!=='string'||source.length>2400)return null;
-    const tokens=source.match(/[MLCQAZHV]|[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?|[^\s,]/g)||[];
-    const arity={M:2,L:2,C:6,Q:4,A:7,Z:0,H:1,V:1};
+    if(typeof source!=='string'||source.length>6000)return null;
+    const tokens=source.match(/[MLCSQTAZHV]|[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?|[^\s,]/g)||[];
+    const arity={M:2,L:2,C:6,S:4,Q:4,T:2,A:7,Z:0,H:1,V:1};
     let i=0,count=0,cmd,x=0,y=0,start=[0,0],out=[],bounds=[];
     while(i<tokens.length){
       if(Object.hasOwn(arity,tokens[i]))cmd=tokens[i++];
       else if(!cmd||cmd==='Z')return null;
       if(!count&&cmd!=='M')return null;
-      if(++count>12)return null;
+      if(++count>36)return null;
       const n=arity[cmd];if(i+n>tokens.length)return null;
       const a=tokens.slice(i,i+n).map(Number);if(a.some(v=>!Number.isFinite(v)))return null;i+=n;
       if(cmd==='A'&&(![0,1].includes(a[3])||![0,1].includes(a[4])))return null;
@@ -28,7 +28,6 @@ const Figures=(()=>{
       else if(cmd==='H'){x=b[0];bounds.push([x,y])}
       else if(cmd==='V'){y=b[0];bounds.push([x,y])}
       else if(cmd==='A'){
-        // Arc bounds are conservative; the DOM renderer measures the actual shape before placement.
         bounds.push([Math.min(x,b[5])-b[0]*2,Math.min(y,b[6])-b[1]*2],[Math.max(x,b[5])+b[0]*2,Math.max(y,b[6])+b[1]*2]);x=b[5];y=b[6];
       }else{for(let j=0;j<b.length;j+=2)bounds.push([b[j],b[j+1]]);x=b[b.length-2];y=b[b.length-1];if(cmd==='M')start=[x,y]}
       out.push(cmd+(b.length?' '+b.map(fmt).join(' '):''));if(cmd==='M')cmd='L';
@@ -44,7 +43,7 @@ const Figures=(()=>{
     if(p.s==='path'){const q=path(p.d);return q?{...base,...q}:null}
     if(p.s==='text'){
       if(typeof p.text!=='string'||!p.text.trim())return null;
-      const text=Array.from(p.text).slice(0,12).join(''),size=cap(num(p.size,10),6,24);
+      const text=Array.from(p.text).slice(0,22).join(''),size=cap(num(p.size,10),6,24);
       return{...base,s:'text',text,at,size,bbox:[at[0]-text.length*size*.3,at[1]-size*.6,at[0]+text.length*size*.3,at[1]+size*.6]};
     }
     if(p.s==='line'){if(!Array.isArray(p.from)||!Array.isArray(p.to))return null;const a=point(p.from),b=point(p.to);d=`M ${pt(a)} L ${pt(b)}`;bbox=box([a,b])}
@@ -63,7 +62,7 @@ const Figures=(()=>{
     return{...base,d,bbox};
   }
   const line=(a,b,c='ink',n)=>({s:'line',from:a,to:b,c,n});
-  const text=(value,at,c='ink',size=9)=>({s:'text',text:String(value??'').slice(0,12),at,c,size});
+  const text=(value,at,c='ink',size=9)=>({s:'text',text:String(value??'').slice(0,22),at,c,size});
   const rect=(at,w,h,c='ink',fill=false,n)=>({s:'rect',at,w,h,c,fill,n});
   const circle=(at,r,c='ink',fill=false,n)=>({s:'circle',at,r,c,fill,n});
   function presets(e){
@@ -75,14 +74,54 @@ const Figures=(()=>{
       else if(!Array.isArray(pts)||t==='star'){const n=cap(Math.round(num(e.sides,t==='star'?5:6)),3,12);pts=Array.from({length:t==='star'?n*2:n},(_,i)=>{const a=-Math.PI/2+2*Math.PI*i/(t==='star'?n*2:n),r=t==='star'&&i%2?20:44;return[50+Math.cos(a)*r,50+Math.sin(a)*r]})}
       return[{s:'poly',pts,c,fill}];
     }
-    if(t==='cylinder')return[{s:'path',d:'M 15 20 C 15 3 85 3 85 20 L 85 80 C 85 98 15 98 15 80 Z',c,fill},{s:'ellipse',at:[50,20],rx:35,ry:12,c}];
-    if(t==='cloud')return[{s:'path',d:'M 20 80 C 0 80 0 48 18 45 C 8 20 38 8 50 26 C 66 4 95 22 85 45 C 105 48 100 80 80 80 Z',c,fill}];
-    if(t==='angle'){
-      const deg=Array.isArray(e.deg)?e.deg:[0,60],a=cap(num(deg[0]),-360,360)*Math.PI/180,b=cap(num(deg[1],60),-360,360)*Math.PI/180,origin=[50,50],p=r=>[50+Math.cos(r)*42,50-Math.sin(r)*42];
-      const arc=Array.from({length:12},(_,i)=>{const k=a+(b-a)*i/11;return[50+Math.cos(k)*22,50-Math.sin(k)*22]});
-      return[line(origin,p(a),c,'rayA'),line(origin,p(b),c,'rayB'),{s:'path',d:'M '+arc.map(pt).join(' L '),c,n:'arc'},circle(origin,1,c,true,'vertex')];
+    if(t==='pill'){
+      const lbl=String(e.text||e.label||'').slice(0,22);
+      const pillParts=[{s:'path',d:'M 16 28 H 84 A 22 22 0 0 1 84 72 H 16 A 22 22 0 0 1 16 28 Z',c,fill},{s:'circle',at:[8,50],r:.5,c,n:'left'},{s:'circle',at:[92,50],r:.5,c,n:'right'}];
+      if(lbl)pillParts.push(text(lbl,[50,53],c==='ink'?'ink':c,Math.min(10,Math.max(7,74/Math.max(lbl.length*.55,1)))));
+      return pillParts;
     }
-    if(t==='brace')return[{s:'path',d:'M 5 35 Q 5 50 25 50 L 37 50 Q 50 50 50 65 Q 50 50 63 50 L 75 50 Q 95 50 95 35',c}];
+    if(t==='cylinder')return[{s:'path',d:'M 15 20 C 15 5 85 5 85 20 L 85 80 C 85 95 15 95 15 80 Z',c,fill},{s:'ellipse',at:[50,20],rx:35,ry:11,c}];
+    if(t==='cloud')return[{s:'path',d:'M 20 80 C 2 80 2 48 18 45 C 10 20 38 10 50 26 C 66 6 94 22 84 45 C 100 48 98 80 80 80 Z',c,fill}];
+    if(t==='angle'){
+      const deg=Array.isArray(e.deg)?e.deg:[0,60],a=cap(num(deg[0]),-360,360)*Math.PI/180,b=cap(num(deg[1],60),-360,360)*Math.PI/180,origin=[50,50],p=(r,rad=42)=>[50+Math.cos(r)*rad,50-Math.sin(r)*rad];
+      const p1=p(a,22),p2=p(b,22),delta=b-a,large=Math.abs(delta)>Math.PI?1:0,sweep=delta>=0?0:1;
+      return[line(origin,p(a),c,'rayA'),line(origin,p(b),c,'rayB'),{s:'path',d:`M ${pt(p1)} A 22 22 0 ${large} ${sweep} ${pt(p2)}`,c,n:'arc'},circle(origin,1.5,c,true,'vertex')];
+    }
+    if(t==='brace'){
+      if(e.orient==='v')return[{s:'path',d:'M 35 5 Q 50 5 50 25 L 50 37 Q 50 50 65 50 Q 50 50 50 63 L 50 75 Q 50 95 35 95',c}];
+      return[{s:'path',d:'M 5 35 Q 5 50 25 50 L 37 50 Q 50 50 50 65 Q 50 50 63 50 L 75 50 Q 95 50 95 35',c}];
+    }
+    if(t==='circuit'){
+      const ck=String(e.kind||'resistor').toLowerCase();
+      ps.push(circle([8,50],1,c,true,'left'),circle([92,50],1,c,true,'right'));
+      if(ck==='capacitor'){
+        ps.push(line([8,50],[42,50],c,'leadL'),line([42,24],[42,76],c,'plateL'),line([58,24],[58,76],c,'plateR'),line([58,50],[92,50],c,'leadR'));
+      }else if(ck==='battery'){
+        ps.push(line([8,50],[40,50],c,'leadL'),line([40,20],[40,80],'red','pos'),line([52,35],[52,65],'blue','neg'),line([60,20],[60,80],'red'),line([68,35],[68,65],'blue'),line([68,50],[92,50],c,'leadR'));
+      }else if(ck==='inductor'){
+        ps.push({s:'path',d:'M 8 50 H 20 C 20 26 35 26 35 50 C 35 26 50 26 50 50 C 50 26 65 26 65 50 C 65 26 80 26 80 50 H 92',c,n:'coils'});
+      }else if(ck==='diode'){
+        ps.push(line([8,50],[34,50],c),{s:'poly',pts:[[34,28],[34,72],[64,50]],c,fill:true,n:'anode'},line([64,28],[64,72],c,'cathode'),line([64,50],[92,50],c));
+      }else if(ck==='switch'){
+        ps.push(line([8,50],[32,50],c),circle([34,50],3.5,c,true,'pivot'),line([34,50],[66,28],'orange','arm'),circle([68,50],3.5,c,true,'contact'),line([70,50],[92,50],c));
+      }else if(ck==='gate'){
+        ps.push(line([8,34],[28,34],c,'inA'),line([8,66],[28,66],c,'inB'),{s:'path',d:'M 28 20 H 54 A 30 30 0 0 1 54 80 H 28 Z',c,fill,n:'body'},line([84,50],[94,50],c,'out'));
+      }else{
+        ps.push({s:'path',d:'M 8 50 H 22 L 29 30 L 39 70 L 49 30 L 59 70 L 69 30 L 76 50 H 92',c,n:'zigzag'});
+      }
+      return ps;
+    }
+    if(t==='equation'){
+      const lines=(Array.isArray(e.lines)?e.lines:[e.text||e.label||'E = mc²']).filter(Boolean).slice(0,4).map(s=>String(s).slice(0,22));
+      const h=Math.max(44,lines.length*20+16);
+      ps.push({s:'path',d:`M 10 ${50-h/2+6} Q 10 ${50-h/2} 16 ${50-h/2} H 84 Q 90 ${50-h/2} 90 ${50-h/2+6} V ${50+h/2-6} Q 90 ${50+h/2} 84 ${50+h/2} H 16 Q 10 ${50+h/2} 10 ${50+h/2-6} Z`,c,fill:true,n:'frame'});
+      lines.forEach((ln,i)=>{
+        const y=50-(lines.length-1)*10+i*20;
+        const hi=e.hl===i;
+        ps.push(text(ln,[50,y],hi?'orange':'ink',Math.min(11,Math.max(7,92/Math.max(ln.length*.62,1)))));
+      });
+      return ps;
+    }
     if(t==='bars'||t==='pie'){
       const vals=(Array.isArray(e.values)?e.values:[]).slice(0,12).map(v=>cap(num(v),t==='pie'?0:-1e12,1e12)),labels=Array.isArray(e.labels)?e.labels:[];
       if(!vals.length||!vals.some(v=>v!==0))return[];
