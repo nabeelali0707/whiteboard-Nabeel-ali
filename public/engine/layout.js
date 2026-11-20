@@ -8,7 +8,7 @@
 const Layout=(function(){
   const CONFIG={W:960,H:560,margin:6,minFont:20,minGap:40,minOverlap:60,throughMin:2};
   const isDS=k=>k==='mascot'||k==='bubble'||k==='array'||k==='list'||k==='tree'||k==='stack'||k==='queue'||k==='net'||k==='code';   // their boxes are not containers
-  const isLine=k=>k==='arrow'||k==='line',isShape=k=>k==='box'||k==='circle'||k==='icon'||k==='path'||k==='graph'||['group','ellipse','poly','diamond','cylinder','cloud','star','angle','brace','pill','circuit','equation','numberline','bars','pie','table','timeline','grid'].includes(k);
+  const isLine=k=>k==='arrow'||k==='line',isShape=k=>k==='box'||k==='circle'||k==='icon'||k==='path'||k==='graph'||['group','ellipse','poly','diamond','cylinder','cloud','star','angle','brace','pill','circuit','equation','numberline','bars','pie','table','timeline','grid','flowchart','sequence','chemistry','geometry','formula','organic'].includes(k);
   const area=r=>Math.max(0,r[2]-r[0])*Math.max(0,r[3]-r[1]);
   const cx=r=>(r[0]+r[2])/2,cy=r=>(r[1]+r[3])/2;
   const inter=(a,b)=>[Math.max(a[0],b[0]),Math.max(a[1],b[1]),Math.min(a[2],b[2]),Math.min(a[3],b[3])];
@@ -210,14 +210,15 @@ const Layout=(function(){
         const maxLen=Math.max(10,...lines.map(s=>String(s).length));
         w=maxLen*26*0.6+36;h=lines.length*36+22;fs=26;
       }else{
-        const s=CLAMP(+e.size||(e.t==='icon'?2:3.2),.5,10)*CELL;
+        const defSz=e.t==='icon'?2:(e.t==='flowchart'||e.t==='sequence')?4.4:(e.t==='formula'||e.t==='chemistry'||e.t==='organic')?3.8:3.2;
+        const s=CLAMP(+e.size||defSz,.5,10)*CELL;
         w=e.w?CLAMP(+e.w,.4,11)*CELL:s;
         h=e.h?CLAMP(+e.h,.4,6.5)*CELL:s;
-        if(e.t==='equation'){
-          const lines=(Array.isArray(e.lines)?e.lines:[e.text||e.label||'']).filter(Boolean);
-          h=Math.max(h*0.65,lines.length*34+30);
+        if(e.t==='equation'||e.t==='formula'){
+          const lines=(Array.isArray(e.lines)?e.lines:Array.isArray(e.rows)?e.rows:[e.text||e.label||'']).filter(Boolean);
+          h=Math.max(h*0.7,lines.length*38+36);
         }
-        if(e.label&&e.t!=='equation'){
+        if(e.label&&e.t!=='equation'&&e.t!=='formula'&&e.t!=='pill'){
           const lw=String(e.label).slice(0,40).length*15+16;
           labelBox=[c[0]-lw/2,c[1]+h/2+10,c[0]+lw/2,c[1]+h/2+42];
         }

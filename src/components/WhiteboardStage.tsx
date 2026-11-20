@@ -10,8 +10,12 @@ import {
   Maximize2,
   Minimize2,
   Captions,
+  HelpCircle,
+  CheckCircle2,
+  XCircle,
+  ArrowRight,
 } from 'lucide-react';
-import type { LessonPlan, WhiteboardScene } from '../types/whiteboard';
+import type { LessonPlan, SceneCheckpoint, WhiteboardScene } from '../types/whiteboard';
 
 declare global {
   interface Window {
@@ -43,6 +47,7 @@ declare global {
       fontsReady: () => Promise<void>;
       penHide: () => void;
       autoFrame?: (tok: number) => Promise<void>;
+      spotlightIds?: (ids: string[]) => void;
     };
     Lint?: {
       scene: (sc: WhiteboardScene, known: Set<string>) => { draw: WhiteboardScene['draw']; issues: string[] };
@@ -118,6 +123,9 @@ export const WhiteboardStage: React.FC<WhiteboardStageProps> = ({
   const [captionsOn, setCaptionsOn] = useState(true);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [captionWordIndex, setCaptionWordIndex] = useState(-1);
+  const [checkpointSelections, setCheckpointSelections] = useState<Record<number, number>>({});
+  const [checkpointChecked, setCheckpointChecked] = useState<Record<number, boolean>>({});
+  const [checkpointHidden, setCheckpointHidden] = useState<Record<number, boolean>>({});
 
   const tokenRef = useRef(0);
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -128,6 +136,14 @@ export const WhiteboardStage: React.FC<WhiteboardStageProps> = ({
   playingRef.current = playing;
   mutedRef.current = muted;
   speedRef.current = speed;
+
+  // Reset checkpoint answers when loading a different lesson
+  const lessonSignature = `${title}::${scenes[0]?.say || ''}`;
+  useEffect(() => {
+    setCheckpointSelections({});
+    setCheckpointChecked({});
+    setCheckpointHidden({});
+  }, [lessonSignature]);
 
   const stopSpeech = useCallback(() => {
     try {
@@ -437,6 +453,27 @@ export const WhiteboardStage: React.FC<WhiteboardStageProps> = ({
   };
 
   const currentScene = scenes[activeSceneIndex];
+  const activeCheckpoint: SceneCheckpoint | undefined = currentScene?.checkpoint;
+  const isCheckpointOpen = Boolean(activeCheckpoint && !playing && !checkpointHidden[activeSceneIndex]);
+  const selectedOption = checkpointSelections[activeSceneIndex];
+  const isOptionChecked = Boolean(checkpointChecked[activeSceneIndex]);
+
+  const handleCheckCheckpoint = () => {
+    if (!activeCheckpoint || typeof selectedOption !== 'number') return;
+    setCheckpointChecked((prev) => ({ ...prev, [activeSceneIndex]: true }));
+    if (activeCheckpoint.highlightIds?.length) {
+      window.WT_ENGINE?.spotlightIds?.(activeCheckpoint.highlightIds);
+    }
+  };
+
+  const handleContinueAfterCheckpoint = () => {
+    setCheckpointHidden((prev) => ({ ...prev, [activeSceneIndex]: true }));
+    if (activeSceneIndex + 1 < scenes.length) {
+      onSceneChange(activeSceneIndex + 1);
+      onPlayingChange(true);
+    }
+  };
+
   const captionText = currentScene?.say || '';
   const isRtl = RTL_RE.test(captionText);
   const chunks = splitCaptions(captionText);
@@ -477,11 +514,26 @@ export const WhiteboardStage: React.FC<WhiteboardStageProps> = ({
             </span>
           )}
         </div>
-        {focusedElement && (
-          <span className="text-xs text-blue-300 truncate max-w-[220px]">
-            Inspecting: {focusedElement.label}
-          </span>
-        )}
+        <div className="flex items-center gap-3 shrink-0">
+          {activeCheckpoint && checkpointHidden[activeSceneIndex] && (
+            <button
+              type="button"
+              onClick={() => {
+                onPlayingChange(false);
+                setCheckpointHidden((prev) => ({ ...prev, [activeSceneIndex]: false }));
+              }}
+              className="inline-flex items-center gap-1 text-xs font-semibold text-amber-300 hover:text-amber-200 cursor-pointer"
+            >
+              <HelpCircle className="w-3.5 h-3.5" />
+              <span>Quick Check</span>
+            </button>
+          )}
+          {focusedElement && (
+            <span className="text-xs text-blue-300 truncate max-w-[220px]">
+              Inspecting: {focusedElement.label}
+            </span>
+          )}
+        </div>
       </div>
 
       {/* 16:9-ish 960x560 Crisp White Marker Canvas with subtle drafting grid */}
@@ -557,6 +609,125 @@ export const WhiteboardStage: React.FC<WhiteboardStageProps> = ({
         )}
       </div>
 
+      {/* Mid-Session Interactive MCQ Checkpoint Panel (keeps canvas unoccluded above) */}
+      {isCheckpointOpen && activeCheckpoint && (
+        <div
+          role="region"
+          aria-label="Mid-lesson comprehension check"
+          className="border-t border-white/15 bg-[#1F2026] px-5 py-4 space-y-3 text-[#F4F2EC]"
+        >
+          <div className="flex items-start justify-between gap-3">
+            <div className="space-y-1">
+              <div className="flex items-center gap-2 text-xs font-semibold text-amber-300">
+                <HelpCircle className="w-4 h-4 shrink-0" />
+                <span>Mid-Lesson Quick Check</span>
+              </div>
+              <p className="font-display text-sm sm:text-base font-semibold text-white">
+                {activeCheckpoint.question}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setCheckpointHidden((prev) => ({ ...prev, [activeSceneIndex]: true }))}
+              className="text-xs text-zinc-400 hover:text-white cursor-pointer shrink-0"
+            >
+              Hide
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            {activeCheckpoint.options.map((opt, idx) => {
+              const isSelected = selectedOption === idx;
+              const isCorrect = idx === activeCheckpoint.correctIndex;
+              let cardCls = 'border-white/15 bg-white/5 hover:border-blue-400/70 text-zinc-100';
+              if (isOptionChecked) {
+                if (isCorrect) {
+                  cardCls = 'border-emerald-500 bg-emerald-950/60 text-emerald-100';
+                } else if (isSelected) {
+                  cardCls = 'border-red-400 bg-red-950/60 text-red-100';
+                } else {
+                  cardCls = 'border-white/10 bg-white/5 text-zinc-400';
+                }
+              } else if (isSelected) {
+                cardCls = 'border-blue-400 bg-blue-950/50 text-white';
+              }
+              return (
+                <button
+                  key={idx}
+                  type="button"
+                  disabled={isOptionChecked}
+                  onClick={() =>
+                    setCheckpointSelections((prev) => ({ ...prev, [activeSceneIndex]: idx }))
+                  }
+                  className={`text-left rounded-lg border px-3 py-2 text-xs font-medium transition-colors flex items-center gap-2 cursor-pointer disabled:cursor-default ${cardCls}`}
+                >
+                  <span className="font-mono text-[11px] opacity-75 shrink-0">
+                    {String.fromCharCode(65 + idx)}.
+                  </span>
+                  <span className="flex-1">{opt}</span>
+                  {isOptionChecked && isCorrect && <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />}
+                  {isOptionChecked && isSelected && !isCorrect && (
+                    <XCircle className="w-4 h-4 text-red-400 shrink-0" />
+                  )}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+            {isOptionChecked ? (
+              <>
+                <p className="text-xs leading-relaxed text-zinc-200 flex-1 min-w-[220px]">
+                  <span
+                    className={`font-semibold mr-1.5 ${
+                      selectedOption === activeCheckpoint.correctIndex ? 'text-emerald-400' : 'text-amber-300'
+                    }`}
+                  >
+                    {selectedOption === activeCheckpoint.correctIndex ? 'Correct.' : 'Not quite.'}
+                  </span>
+                  {activeCheckpoint.explanation}
+                </p>
+                {activeSceneIndex + 1 < scenes.length && (
+                  <button
+                    type="button"
+                    onClick={handleContinueAfterCheckpoint}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#D97724] hover:bg-[#B85F18] px-3.5 py-1.5 text-xs font-semibold text-white cursor-pointer shrink-0"
+                  >
+                    <span>Continue Lesson</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </>
+            ) : (
+              <>
+                <span className="text-xs text-zinc-400">
+                  Pick an answer to check your understanding before continuing.
+                </span>
+                <div className="flex items-center gap-2">
+                  {activeSceneIndex + 1 < scenes.length && (
+                    <button
+                      type="button"
+                      onClick={handleContinueAfterCheckpoint}
+                      className="text-xs text-zinc-400 hover:text-white px-2.5 py-1.5 cursor-pointer"
+                    >
+                      Skip
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    disabled={typeof selectedOption !== 'number'}
+                    onClick={handleCheckCheckpoint}
+                    className="rounded-lg bg-[#1D4ED8] hover:bg-blue-700 disabled:opacity-40 px-3.5 py-1.5 text-xs font-semibold text-white cursor-pointer"
+                  >
+                    Check Answer
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* Caption Bar */}
       {captionsOn && scenes.length > 0 && (
         <div
@@ -611,9 +782,11 @@ export const WhiteboardStage: React.FC<WhiteboardStageProps> = ({
                         ? 'bg-[#60A5FA] h-2'
                         : isPast
                           ? 'bg-[#DC2626]'
-                          : sc.inserted
-                            ? 'bg-amber-400/70'
-                            : 'bg-white/25 group-hover:bg-white/50'
+                          : sc.checkpoint
+                            ? 'bg-amber-400/80'
+                            : sc.inserted
+                              ? 'bg-amber-300/60'
+                              : 'bg-white/25 group-hover:bg-white/50'
                     }`}
                   />
                 </button>

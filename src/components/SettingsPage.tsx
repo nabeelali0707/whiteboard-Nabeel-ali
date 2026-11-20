@@ -1,6 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
-import type { AppSettings, CustomProvider, GradeLevel, LessonLang, ServerConfigResponse } from '../types/whiteboard';
+import type {
+  AppSettings,
+  CustomProvider,
+  DecisionEngineChoice,
+  GradeLevel,
+  LessonLang,
+  ServerConfigResponse,
+} from '../types/whiteboard';
 import { addCustomProvider, removeCustomProvider } from '../lib/storage';
 
 interface SettingsPageProps {
@@ -296,6 +303,66 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               </div>
             </div>
           )}
+        </div>
+      </section>
+
+      {/* Dual Decision & Pre-Flight Routing Engine */}
+      <section className="rounded-xl border border-[var(--rule)] bg-[var(--surface)] p-6 space-y-4">
+        <div className="border-b border-[var(--rule)] pb-3">
+          <h2 className="font-display text-xl font-bold text-[var(--ink)]">Decision &amp; Routing Engine</h2>
+          <p className="text-xs text-[var(--ink-muted)] mt-1">
+            Select which calibrated decision classifier picks figure-library modules, study card gating, and mid-session checkpoints before generation.
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+          {(
+            [
+              {
+                id: 'auto' as DecisionEngineChoice,
+                title: 'Auto (Best Available)',
+                subtitle: 'Gemini Decisions first, falls back cleanly to TypeSafe JEV.',
+                ready:
+                  Boolean(serverConfig?.decisionEngines?.geminiDecisions) ||
+                  Boolean(serverConfig?.decisionEngines?.typesafeJev),
+              },
+              {
+                id: 'gemini' as DecisionEngineChoice,
+                title: 'Gemini Decisions',
+                subtitle: 'gemini-decision-1 calibrated noul/choice pre-flight router.',
+                ready: Boolean(serverConfig?.decisionEngines?.geminiDecisions),
+              },
+              {
+                id: 'jev' as DecisionEngineChoice,
+                title: 'TypeSafe JEV',
+                subtitle: 'jev-latest policy engine via api.typesafe.ai/v1/systemone.',
+                ready: Boolean(serverConfig?.decisionEngines?.typesafeJev ?? serverConfig?.jev),
+              },
+            ] as const
+          ).map((opt) => {
+            const active = settings.decisionEngine === opt.id;
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => onUpdateSettings({ ...settings, decisionEngine: opt.id })}
+                className={`text-left rounded-xl border p-4 transition-colors cursor-pointer ${
+                  active
+                    ? 'border-[var(--cobalt)] bg-blue-50/40 dark:bg-blue-950/20'
+                    : 'border-[var(--rule)] bg-[var(--paper)] hover:border-[var(--cobalt)]'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-display text-sm font-bold text-[var(--ink)]">{opt.title}</span>
+                  {active && <span className="text-xs font-semibold text-[var(--cobalt)]">Active</span>}
+                </div>
+                <p className="mt-1 text-xs text-[var(--ink-muted)]">{opt.subtitle}</p>
+                <p className="mt-2 text-[11px] font-mono text-[var(--ink-muted)]">
+                  {opt.ready ? 'Ready on server' : opt.id === 'jev' ? 'Needs TYPESAFE_API_KEY' : 'Needs GEMINI_API_KEY'}
+                </p>
+              </button>
+            );
+          })}
         </div>
       </section>
 

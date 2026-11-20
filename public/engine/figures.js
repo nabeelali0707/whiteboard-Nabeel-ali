@@ -1,7 +1,7 @@
 /* Pure, bounded figure geometry. Model fields become SVG paths, never markup. */
 const Figures=(()=>{
   const colors=['ink','blue','red','green','orange','purple'];
-  const kinds=new Set(['group','ellipse','poly','diamond','cylinder','cloud','star','angle','brace','pill','circuit','equation','numberline','bars','pie','table','timeline','grid']);
+  const kinds=new Set(['group','ellipse','poly','diamond','cylinder','cloud','star','angle','brace','pill','circuit','equation','numberline','bars','pie','table','timeline','grid','flowchart','sequence','chemistry','geometry','formula','organic']);
   const num=(v,d=0)=>typeof v==='number'&&Number.isFinite(v)?v:d;
   const cap=(v,lo=0,hi=100)=>Math.max(lo,Math.min(hi,v));
   const point=(v,d=[50,50])=>Array.isArray(v)&&v.length>=2&&v.slice(0,2).every(x=>typeof x==='number'&&Number.isFinite(x))?v.slice(0,2).map(x=>cap(x)):d.slice();
@@ -11,7 +11,7 @@ const Figures=(()=>{
   const union=rs=>[Math.min(...rs.map(r=>r[0])),Math.min(...rs.map(r=>r[1])),Math.max(...rs.map(r=>r[2])),Math.max(...rs.map(r=>r[3]))];
   const name=v=>typeof v==='string'&&/^[A-Za-z0-9_-]{1,40}$/.test(v)?v:undefined;
   function path(source){
-    if(typeof source!=='string'||source.length>6000)return null;
+    if(typeof source!=='string'||source.length>12000)return null;
     const tokens=source.match(/[MLCSQTAZHV]|[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?|[^\s,]/g)||[];
     const arity={M:2,L:2,C:6,S:4,Q:4,T:2,A:7,Z:0,H:1,V:1};
     let i=0,count=0,cmd,x=0,y=0,start=[0,0],out=[],bounds=[];
@@ -19,7 +19,7 @@ const Figures=(()=>{
       if(Object.hasOwn(arity,tokens[i]))cmd=tokens[i++];
       else if(!cmd||cmd==='Z')return null;
       if(!count&&cmd!=='M')return null;
-      if(++count>36)return null;
+      if(++count>72)return null;
       const n=arity[cmd];if(i+n>tokens.length)return null;
       const a=tokens.slice(i,i+n).map(Number);if(a.some(v=>!Number.isFinite(v)))return null;i+=n;
       if(cmd==='A'&&(![0,1].includes(a[3])||![0,1].includes(a[4])))return null;
@@ -65,6 +65,7 @@ const Figures=(()=>{
   const text=(value,at,c='ink',size=9)=>({s:'text',text:String(value??'').slice(0,22),at,c,size});
   const rect=(at,w,h,c='ink',fill=false,n)=>({s:'rect',at,w,h,c,fill,n});
   const circle=(at,r,c='ink',fill=false,n)=>({s:'circle',at,r,c,fill,n});
+  const arrowSeg=(a,b,c='ink')=>{const dx=b[0]-a[0],dy=b[1]-a[1],L=Math.hypot(dx,dy)||1,ux=dx/L,uy=dy/L,nx=-uy,ny=ux,ah=3.2;return[line(a,b,c),{s:'path',d:`M ${fmt(b[0]-ux*ah+nx*ah*.65)} ${fmt(b[1]-uy*ah+ny*ah*.65)} L ${pt(b)} L ${fmt(b[0]-ux*ah-nx*ah*.65)} ${fmt(b[1]-uy*ah-ny*ah*.65)}`,c}]};
   function presets(e){
     const c=color(e.color),fill=e.fill===true,t=e.t,ps=[];
     if(t==='ellipse'){const rx=Math.max(.01,num(e.rx,1.5)),ry=Math.max(.01,num(e.ry,1));return[{s:'ellipse',at:[50,50],rx:44*rx/Math.max(rx,ry),ry:44*ry/Math.max(rx,ry),c,fill}]}
@@ -120,6 +121,159 @@ const Figures=(()=>{
         const hi=e.hl===i;
         ps.push(text(ln,[50,y],hi?'orange':'ink',Math.min(11,Math.max(7,92/Math.max(ln.length*.62,1)))));
       });
+      return ps;
+    }
+    if(t==='flowchart'){
+      const nodes=(Array.isArray(e.nodes)?e.nodes:[]).slice(0,6);if(!nodes.length)return[];
+      const dir=e.dir==='col'?'col':'row',n=nodes.length,pos={},boxSize={};
+      nodes.forEach((nd,i)=>{
+        const id=name(nd&&nd.id)||('n'+i),col=color(nd&&nd.c,c),kind=String(nd&&nd.kind||'process').toLowerCase(),lbl=String(nd&&nd.label||id).slice(0,16);
+        let cx,cy,w,h;
+        if(dir==='col'){cx=50;cy=n===1?50:14+(72/(n-1))*i;w=Math.min(46,Math.max(24,lbl.length*3.2+10));h=Math.min(18,54/Math.max(n,1))}
+        else if(n<=3){cx=n===1?50:18+(64/(n-1))*i;cy=50;w=Math.min(28,74/n);h=22}
+        else{const row=Math.floor(i/3),per=row===0?3:n-3;cx=per===1?50:18+(64/(per-1))*(i%3);cy=row===0?28:72;w=24;h=18}
+        pos[id]=[cx,cy];boxSize[id]=[w,h];
+        if(kind==='start'||kind==='end'){
+          const r=h/2,x0=cx-w/2+r,x1=cx+w/2-r;
+          ps.push({s:'path',d:`M ${fmt(x0)} ${fmt(cy-r)} H ${fmt(x1)} A ${fmt(r)} ${fmt(r)} 0 0 1 ${fmt(x1)} ${fmt(cy+r)} H ${fmt(x0)} A ${fmt(r)} ${fmt(r)} 0 0 1 ${fmt(x0)} ${fmt(cy-r)} Z`,c:col,fill:true,n:id});
+        }else if(kind==='decision'){
+          ps.push({s:'poly',pts:[[cx,cy-h*.68],[cx+w*.56,cy],[cx,cy+h*.68],[cx-w*.56,cy]],c:col,fill:true,n:id});
+        }else if(kind==='data'){
+          const sk=4;ps.push({s:'poly',pts:[[cx-w/2+sk,cy-h/2],[cx+w/2+sk,cy-h/2],[cx+w/2-sk,cy+h/2],[cx-w/2-sk,cy+h/2]],c:col,fill:true,n:id});
+        }else{
+          const rd=3.5,x0=cx-w/2,y0=cy-h/2,x1=cx+w/2,y1=cy+h/2;
+          ps.push({s:'path',d:`M ${fmt(x0+rd)} ${fmt(y0)} H ${fmt(x1-rd)} Q ${fmt(x1)} ${fmt(y0)} ${fmt(x1)} ${fmt(y0+rd)} V ${fmt(y1-rd)} Q ${fmt(x1)} ${fmt(y1)} ${fmt(x1-rd)} ${fmt(y1)} H ${fmt(x0+rd)} Q ${fmt(x0)} ${fmt(y1)} ${fmt(x0)} ${fmt(y1-rd)} V ${fmt(y0+rd)} Q ${fmt(x0)} ${fmt(y0)} ${fmt(x0+rd)} ${fmt(y0)} Z`,c:col,fill:true,n:id});
+        }
+        ps.push(text(lbl,[cx,cy+2.5],col==='ink'?'ink':col,Math.min(8,w*.28)));
+      });
+      const edges=Array.isArray(e.edges)&&e.edges.length?e.edges.slice(0,8):nodes.slice(0,-1).map((nd,i)=>[(nd&&nd.id)||('n'+i),(nodes[i+1]&&nodes[i+1].id)||('n'+(i+1))]);
+      edges.forEach(ed=>{
+        if(!Array.isArray(ed)||ed.length<2)return;
+        const a=pos[String(ed[0])],b=pos[String(ed[1])],sa=boxSize[String(ed[0])],sb=boxSize[String(ed[1])];
+        if(!a||!b||!sa||!sb)return;
+        const dx=b[0]-a[0],dy=b[1]-a[1],L=Math.hypot(dx,dy)||1,ux=dx/L,uy=dy/L;
+        const oa=Math.min((sa[0]/2+1)/Math.max(Math.abs(ux),.01),(sa[1]/2+1)/Math.max(Math.abs(uy),.01));
+        const ob=Math.min((sb[0]/2+1)/Math.max(Math.abs(ux),.01),(sb[1]/2+1)/Math.max(Math.abs(uy),.01));
+        const p1=[a[0]+ux*oa,a[1]+uy*oa],p2=[b[0]-ux*ob,b[1]-uy*ob];
+        ps.push(...arrowSeg(p1,p2,c));
+        if(ed[2])ps.push(text(String(ed[2]).slice(0,10),[(p1[0]+p2[0])/2,(p1[1]+p2[1])/2-3.5],'orange',7));
+      });
+      return ps;
+    }
+    if(t==='sequence'){
+      const actors=(Array.isArray(e.actors)?e.actors:[]).slice(0,4).map(a=>String(a).slice(0,12));if(actors.length<2)return[];
+      const ax={};
+      actors.forEach((a,i)=>{const x=16+(68/(actors.length-1))*i;ax[a]=x;const an=name(a)||('a'+i);ps.push(rect([x,14],20,12,c,true,an),text(a,[x,16.5],c,7.5),{s:'path',d:`M ${fmt(x)} 20 L ${fmt(x)} 92`,c:'ink'});});
+      const msgs=(Array.isArray(e.messages)?e.messages:[]).slice(0,5);
+      msgs.forEach((m,i)=>{
+        if(!m||typeof m!=='object')return;
+        const x1=ax[String(m.from)],x2=ax[String(m.to)],y=32+i*(52/Math.max(msgs.length,1));
+        if(x1==null||x2==null)return;
+        const mc=color(m.color,m.dashed?'purple':'blue');
+        if(Math.abs(x1-x2)<1){ps.push({s:'path',d:`M ${fmt(x1)} ${fmt(y)} C ${fmt(x1+14)} ${fmt(y)} ${fmt(x1+14)} ${fmt(y+7)} ${fmt(x1)} ${fmt(y+7)}`,c:mc});if(m.label)ps.push(text(String(m.label).slice(0,14),[x1+10,y-2],mc,6.5));}
+        else{ps.push(...arrowSeg([x1,y],[x2,y],mc));if(m.label)ps.push(text(String(m.label).slice(0,18),[(x1+x2)/2,y-3],mc,7));}
+      });
+      return ps;
+    }
+    if(t==='chemistry'){
+      const ck=String(e.kind||(e.reactants||e.reactant?'reaction':e.atoms?'chain':'ring')).toLowerCase();
+      if(ck==='reaction'){
+        const reac=(Array.isArray(e.reactants)?e.reactants:[e.reactant||'A + B']).join(' + ').slice(0,22);
+        const prod=(Array.isArray(e.products)?e.products:[e.product||'C']).join(' + ').slice(0,22);
+        ps.push(rect([22,52],30,22,'blue',true,'reactant'),text(reac,[22,55],'blue',8),rect([78,52],30,22,'green',true,'product'),text(prod,[78,55],'green',8));
+        ps.push(...arrowSeg([38,52],[62,52],'ink'));
+        if(e.reversible)ps.push(...arrowSeg([62,58],[38,58],'orange'));
+        if(e.reagent)ps.push(text(String(e.reagent).slice(0,16),[50,42],'orange',7.5));
+        return ps;
+      }
+      if(ck==='chain'){
+        const atoms=(Array.isArray(e.atoms)?e.atoms:['H3C','CH2','OH']).slice(0,5).map(a=>String(a).slice(0,8));
+        const bonds=Array.isArray(e.bonds)?e.bonds:[];
+        const x0=atoms.length===1?50:16,step=atoms.length>1?68/(atoms.length-1):0;
+        atoms.forEach((a,i)=>{const x=x0+i*step;ps.push(circle([x,50],7,c,true,'a'+i),text(a,[x,53],c,8.5));if(i<atoms.length-1){const x2=x+step,b=num(bonds[i],1);if(b===2){ps.push(line([x+7,48],[x2-7,48],'ink'),line([x+7,52],[x2-7,52],'ink'));}else if(b===3){ps.push(line([x+7,46],[x2-7,46],'ink'),line([x+7,50],[x2-7,50],'ink'),line([x+7,54],[x2-7,54],'ink'));}else{ps.push(line([x+7,50],[x2-7,50],'ink'));}}});
+        (Array.isArray(e.branches)?e.branches:[]).slice(0,4).forEach(br=>{
+          const idx=cap(Math.round(num(br&&br.at,0)),0,atoms.length-1),x=x0+idx*step,up=br&&br.dir==='up',y2=up?22:78;
+          ps.push(line([x,up?43:57],[x,up?29:71],'ink'),text(String(br&&br.label||'H').slice(0,6),[x,y2],'orange',8));
+        });
+        return ps;
+      }
+      const sides=String(e.ring||'').toLowerCase()==='pentane'?5:6,rad=26;
+      const vx=Array.from({length:sides},(_,i)=>{const a=-Math.PI/2+2*Math.PI*i/sides;return[50+rad*Math.cos(a),50+rad*Math.sin(a)]});
+      for(let i=0;i<sides;i++){const p1=vx[i],p2=vx[(i+1)%sides];ps.push(line(p1,p2,c,'s'+i));
+        if(String(e.ring||'benzene').toLowerCase()==='benzene'&&i%2===0){const q1=[50+(p1[0]-50)*.76,50+(p1[1]-50)*.76],q2=[50+(p2[0]-50)*.76,50+(p2[1]-50)*.76];ps.push(line(q1,q2,'blue'));}}
+      if(e.ring==='benzene')ps.push(circle([50,50],rad*.42,'blue',false,'aromatic'));
+      (Array.isArray(e.subs)?e.subs:[]).slice(0,6).forEach(sb=>{
+        const idx=cap(Math.round(num(sb&&sb.pos,0)),0,sides-1),v=vx[idx],dx=v[0]-50,dy=v[1]-50,L=Math.hypot(dx,dy)||1,end=[v[0]+dx/L*14,v[1]+dy/L*14];
+        ps.push(line(v,end,'ink'),text(String(sb&&sb.label||'R').slice(0,8),[end[0]+dx/L*7,end[1]+dy/L*7+2],'orange',8));
+      });
+      return ps;
+    }
+    if(t==='geometry'){
+      const shape=String(e.shape||e.kind||'triangle').toLowerCase();
+      const lbls=Array.isArray(e.labels)?e.labels:['A','B','C'];
+      if(shape==='circle_tangent'){
+        ps.push(circle([44,50],28,c,false,'circle'),circle([44,50],2,c,true,'O'),line([44,50],[72,50],'blue','radius'),line([72,12],[72,88],'orange','tangent'),circle([72,50],2,'orange',true,'P'));
+        ps.push(rect([68,46],8,8,'ink',false,'right_angle'),text('O',[39,49],c,8),text(lbls[0]||'r',[58,45],'blue',8),text(lbls[1]||'90°',[60,38],'ink',7),text(lbls[2]||'P',[79,52],'orange',8));
+        return ps;
+      }
+      if(shape==='parallel_transversal'){
+        ps.push(line([10,34],[90,34],c,'line1'),line([10,66],[90,66],c,'line2'),line([26,86],[74,14],'blue','transversal'));
+        ps.push({s:'path',d:'M 65 34 A 8 8 0 0 0 58 27',c:'orange'},{s:'path',d:'M 45 66 A 8 8 0 0 0 38 59',c:'orange'});
+        ps.push(text(lbls[0]||'L1',[15,28],c,7.5),text(lbls[1]||'L2',[15,60],c,7.5),text(lbls[2]||'θ',[70,26],'orange',8));
+        return ps;
+      }
+      const pA=shape==='right_triangle'?[22,20]:[50,16],pB=[22,80],pC=[80,80];
+      ps.push({s:'poly',pts:[pA,pB,pC],c,fill:true,n:'triangle'});
+      if(shape==='right_triangle'||e.height){ps.push(rect([26,76],8,8,'orange',false,'right_angle'));}
+      if(e.height&&shape!=='right_triangle'){ps.push(line(pA,[50,80],'orange','altitude'));}
+      if(e.incircle){ps.push(circle([50,60],19,'purple',false,'incircle'));}
+      ps.push(text(lbls[0]||'a',[15,52],c,8.5),text(lbls[1]||'b',[50,89],c,8.5),text(lbls[2]||'c',[68,46],'blue',8.5));
+      return ps;
+    }
+    if(t==='formula'){
+      const rows=Array.isArray(e.rows)&&e.rows.length?e.rows.slice(0,3):[{lhs:e.lhs||'',num:e.num,den:e.den,expr:e.text||e.label,root:e.root}];
+      const yStep=rows.length===1?0:28,y0=rows.length===1?50:50-((rows.length-1)*yStep)/2;
+      if(e.frame!==false)ps.push({s:'path',d:'M 8 14 Q 8 8 14 8 H 86 Q 92 8 92 14 V 86 Q 92 92 86 92 H 14 Q 8 92 8 86 Z',c,fill:true,n:'frame'});
+      rows.forEach((rw,i)=>{
+        const y=y0+i*yStep,rc=e.hl===i?'orange':'ink';
+        if(rw&&rw.num&&rw.den){
+          const cx=rw.lhs?60:50;
+          if(rw.lhs)ps.push(text(String(rw.lhs).slice(0,10)+' =', [26,y+3],rc,8.5));
+          ps.push(text(String(rw.num).slice(0,14),[cx,y-5],rc,8),line([cx-18,y+1],[cx+18,y+1],rc,'frac'+i),text(String(rw.den).slice(0,14),[cx,y+12],rc,8));
+        }else if(rw&&rw.root){
+          ps.push({s:'path',d:`M 24 ${fmt(y+2)} L 29 ${fmt(y+8)} L 36 ${fmt(y-8)} H 76`,c:rc,n:'rad'+i},text(String(rw.root).slice(0,16),[56,y+3],rc,8.5));
+        }else{
+          const expr=String((rw&&(rw.expr||((rw.lhs?rw.lhs+' = ':'')+(rw.rhs||''))))||'E = mc²').slice(0,22);
+          ps.push(text(expr,[50,y+3],rc,Math.min(10,Math.max(7.5,84/Math.max(expr.length*.6,1)))));
+        }
+      });
+      return ps;
+    }
+    if(t==='organic'){
+      const ck=String(e.kind||e.specimen||'cell').toLowerCase();
+      if(ck==='dna'){
+        ps.push({s:'path',d:'M 20 12 C 80 28 20 48 80 64 C 20 80 60 88 80 92',c:'blue',n:'strandA'},{s:'path',d:'M 80 12 C 20 28 80 48 20 64 C 80 80 40 88 20 92',c:'red',n:'strandB'});
+        [20,38,56,74].forEach((y,i)=>ps.push(line([30,y],[70,y],i%2?'green':'orange','rung'+i)));
+        return ps;
+      }
+      if(ck==='mitochondria'){
+        ps.push({s:'path',d:'M 12 50 C 12 20 88 20 88 50 C 88 80 12 80 12 50 Z',c:'orange',fill:true,n:'outer'});
+        ps.push({s:'path',d:'M 22 50 C 26 32 34 32 36 50 C 38 66 44 66 46 50 C 48 32 56 32 58 50 C 60 66 68 66 70 50 C 72 34 78 36 78 50',c:'red',n:'cristae'});
+        ps.push(circle([50,50],2,'green',true,'matrix'));
+        return ps;
+      }
+      if(ck==='neuron'){
+        ps.push({s:'path',d:'M 22 38 C 12 24 30 18 34 34 C 46 20 54 32 42 44 C 52 54 44 74 30 62 C 18 74 10 56 22 48 Z',c:'purple',fill:true,n:'soma'},circle([32,48],5,'blue',true,'nucleus'));
+        ps.push(line([44,48],[84,48],'orange','axon'),rect([58,48],10,9,'green',true),rect([72,48],10,9,'green',true),circle([88,40],4,'red',true,'synapse'),circle([88,56],4,'red',true));
+        return ps;
+      }
+      if(ck==='membrane'){
+        for(let i=0;i<7;i++){const x=14+i*12;if(i===3)continue;ps.push(circle([x,34],4.5,'blue',true),line([x-1.5,38.5],[x-1.5,48],'orange'),line([x+1.5,38.5],[x+1.5,48],'orange'),circle([x,66],4.5,'blue',true),line([x-1.5,52],[x-1.5,61.5],'orange'),line([x+1.5,52],[x+1.5,61.5],'orange'));}
+        ps.push({s:'path',d:'M 44 26 H 56 Q 60 50 56 74 H 44 Q 40 50 44 26 Z',c:'green',fill:true,n:'channel'});
+        return ps;
+      }
+      ps.push({s:'path',d:'M 16 42 C 12 16 58 8 82 28 C 96 48 86 84 52 88 C 20 90 10 66 16 42 Z',c:'green',fill:true,n:'membrane'});
+      ps.push(circle([46,48],15,'purple',true,'nucleus'),circle([46,48],5,'blue',true,'nucleolus'),{s:'path',d:'M 68 58 C 78 52 80 68 68 70 Z',c:'orange',fill:true,n:'mitochondria'});
       return ps;
     }
     if(t==='bars'||t==='pie'){

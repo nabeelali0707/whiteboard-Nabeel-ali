@@ -3,11 +3,22 @@ import path from 'node:path';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 
+import type { PreflightRoutingDecision } from './decision.ts';
+
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const ENGINE_DIR = path.resolve(__dirname, '..', 'public', 'engine');
 
 export type SceneElement = Record<string, unknown> & { t: string; id?: string };
+
+export interface SceneCheckpoint {
+  id: string;
+  question: string;
+  options: string[];
+  correctIndex: number;
+  explanation: string;
+  highlightIds?: string[];
+}
 
 export interface SceneRecord {
   say: string;
@@ -18,6 +29,7 @@ export interface SceneRecord {
   beat?: number;
   inserted?: boolean;
   stopAfter?: boolean;
+  checkpoint?: SceneCheckpoint;
 }
 
 export interface RepairSummary {
@@ -165,25 +177,48 @@ const DS_SPEC = `COMPUTER SCIENCE & CODE TRACES:
   {"t":"stack","at":"left","items":["fn()","main()"],"hl":[0]} and {"t":"queue","at":"right","items":["req1","req2"]}
   {"t":"net","at":"center","nodes":["A","B","C","D"],"edges":[["A","B",4],["A","C",2],["B","D",1]],"directed":true,"hl":["A"],"r":2.1}`;
 
-const MATH_SPEC = `MATHEMATICS & LIVE GRAPH DERIVATIONS:
-- Real Plotted Functions (multiple curves optional via curves:[{fn:"x^2",color:"blue"},{fn:"2*x",color:"orange"}]):
-  {"t":"graph","id":"g1","at":"left","w":5.2,"h":3.4,"fn":"x^2-2","xrange":[-3,3],"yrange":[-3,7],"xlabel":"x","ylabel":"y"}
-- Live Secant-to-Tangent Derivation Animation:
-  {"t":"graphSecant","target":"g1","from":0.55,"to":0.75,"cue":"approach the tangent"}
-- Number lines, Geometry Angles, and Derivations:
-  {"t":"numberline","at":"center","min":-3,"max":4,"step":1,"marks":[{"value":2,"label":"root"}],"range":[0,2]}
-  {"t":"angle","at":[5,4],"deg":[0,55],"label":"θ = 55°"}
-  {"t":"equation","at":"right","lines":["f(x) = x² - 2","f'(x) = 2x","Slope at x=1: 2"],"hl":2}`;
+const WORKFLOW_SEQUENCE_SPEC = `FLOWCHARTS & SEQUENCE DIAGRAMS:
+- Structured Flowchart (auto-arranged nodes & edges with named node anchors!):
+  {"t":"flowchart","id":"fl1","at":"center","size":4.8,"dir":"row","nodes":[{"id":"in","label":"Input","kind":"start","c":"blue"},{"id":"chk","label":"Valid?","kind":"decision","c":"orange"},{"id":"ok","label":"Save","kind":"process","c":"green"}],"edges":[["in","chk"],["chk","ok","yes"]]}
+- Sequence Lifelines Diagram:
+  {"t":"sequence","id":"sq1","at":"center","size":4.8,"actors":["Client","API","DB"],"messages":[{"from":"Client","to":"API","label":"POST /auth"},{"from":"API","to":"DB","label":"query user"},{"from":"DB","to":"API","label":"row","dashed":true}]}`;
 
-const CIRCUIT_WORKFLOW_SPEC = `CIRCUITS & SYSTEM WORKFLOWS:
-- Wire components smoothly using anchor ids (e.g. "from":"bat1.positive","to":"r1.left") and flow:true arrows for current or packet motion.
-- Use "pill" capsules for pipeline steps and "diamond" for decision branches.`;
+const MATH_GEOMETRY_SPEC = `MATHEMATICS, TYPESETTING & GEOMETRIC CONSTRUCTIONS:
+- Clean Mathematical Typesetting Card (stacked fractions & radicals):
+  {"t":"formula","id":"f1","at":"right","size":4,"rows":[{"lhs":"x","num":"-b ± √Δ","den":"2a"},{"lhs":"Δ","expr":"b² - 4ac"}],"hl":0}
+- Geometric Constructions ("triangle","right_triangle","circle_tangent","parallel_transversal"):
+  {"t":"geometry","id":"geo1","at":"left","size":4,"shape":"right_triangle","labels":["a","b","c"],"height":true}
+  {"t":"geometry","id":"geo2","at":"center","size":4,"shape":"circle_tangent","labels":["r","90°","P"]}
+- Real Plotted Functions & Live Secant-to-Tangent Derivation:
+  {"t":"graph","id":"g1","at":"left","w":5.2,"h":3.4,"fn":"x^2-2","xrange":[-3,3],"yrange":[-3,7],"xlabel":"x","ylabel":"y"}
+  {"t":"graphSecant","target":"g1","from":0.55,"to":0.75,"cue":"approach tangent"}
+  {"t":"numberline","at":"center","min":-3,"max":4,"step":1,"marks":[{"value":2,"label":"root"}]}
+  {"t":"angle","at":[5,4],"deg":[0,55],"label":"θ = 55°"}`;
+
+const CHEMISTRY_CIRCUIT_SPEC = `CHEMISTRY STRUCTURES & ELECTRICAL CIRCUITS:
+- Molecular Ring / Substituents ("benzene","hexane","pentane","cyclohexane"):
+  {"t":"chemistry","id":"mol1","at":"center","size":3.8,"kind":"ring","ring":"benzene","subs":[{"pos":0,"label":"OH"},{"pos":3,"label":"NO₂"}]}
+- Molecular Bond Chain ("chain") & Reaction Scheme ("reaction"):
+  {"t":"chemistry","id":"ch1","at":"center","size":4,"kind":"chain","atoms":["H₃C","CH","O"],"bonds":[1,2],"branches":[{"at":1,"dir":"down","label":"CH₃"}]}
+  {"t":"chemistry","id":"rx1","at":"center","size":4.6,"kind":"reaction","reactants":["6CO₂","6H₂O"],"products":["C₆H₁₂O₆","6O₂"],"reagent":"Sunlight"}
+- Wire circuit parts using named anchors ("bat1.pos","r1.left"):
+  {"t":"circuit","kind":"resistor|capacitor|battery|inductor|diode|switch|gate","id":"r1","at":"center","size":2.4,"label":"R = 10Ω"}`;
+
+const ORGANIC_BIO_SPEC = `BIOLOGY & PROCEDURAL ORGANIC FIGURES:
+- Multi-part Biological Shapes ("cell","mitochondria","dna","neuron","membrane") with named anchors for live "tag" callouts!
+  {"t":"organic","id":"org1","at":"center","size":4.2,"kind":"cell","label":"Eukaryotic Cell"}
+  {"t":"tag","to":"org1.nucleus","text":"Nucleus"} {"t":"tag","to":"org1.mitochondria","text":"Mitochondria"}`;
 
 const DATA_SPEC = `QUANTITATIVE CHARTS & TIMELINES:
 - {"t":"bars","at":"center","labels":["Q1","Q2","Q3"],"values":[12,28,44],"hl":2}
 - {"t":"pie","at":"center","labels":["Solar","Wind","Hydro"],"values":[45,35,20]}
 - {"t":"table","at":"center","rows":[["Input","Output","Cost"],["10","20","O(n)"]],"header":true,"hl":[1,2]}
 - {"t":"timeline","at":"center","events":[{"date":"1969","label":"ARPANET"},{"date":"1989","label":"Web"}]}`;
+
+const CHECKPOINT_SPEC = `MID-SESSION INTERACTIVE MCQ CHECKPOINTS:
+- Make the lesson genuinely interactive! On 1 or 2 pivotal conceptual beats in the middle of the lesson (NOT beat 1 and NOT the final summary beat), include an inline "checkpoint" object on the scene JSON alongside "stopAfter":true so the board pauses for a quick understanding check:
+  "checkpoint":{"question":"Short conceptual check?","options":["Option A","Option B","Option C"],"correctIndex":1,"explanation":"Brief 1-sentence reason tied to the drawing.","highlightIds":["optional_element_id"]}
+- Keep question <= 18 words, 3 concise options (<= 8 words each), and reference only element ids visible on that board.`;
 
 const KID_SPEC = `YOUNG LEARNER TOUCH: Use Prof. Dot mascot ({"t":"mascot","at":"bl","mood":"wow","say":"Look closely!"}) in 1–2 beats and friendly concrete metaphors.`;
 
@@ -208,19 +243,28 @@ export function buildServerPlanPrompt(params: {
   gradeLevel: string;
   lang: string;
   attachmentNote?: string;
+  routing?: PreflightRoutingDecision;
 }): string {
-  const { cs, circuit, math } = classifyDomains(params.topic, Boolean(params.attachmentNote));
+  const mods = new Set(params.routing?.modules || []);
+  const fallback = classifyDomains(params.topic, Boolean(params.attachmentNote));
+  const useCs = mods.size ? mods.has('cs_traces') || mods.has('flowchart') : fallback.cs || fallback.workflow;
+  const useMath = mods.size ? mods.has('math_geometry') : fallback.math;
+  const useChemCircuit = mods.size ? mods.has('chemistry') : fallback.circuit;
+  const useBio = mods.size ? mods.has('organic_bio') : fallback.physicsBio;
+
   return `Plan an interactive whiteboard lesson. Reply with ONE JSON object on a single line (no markdown):
 {"title":"short title","lang":"${params.lang}","goal":"clear 1-sentence learning goal","beats":["beat 1","beat 2"],"terms":["term1","term2"],"stage":"one persistent worked system kept across scenes","visuals":[{"beat":1,"figure":"what to draw","layout":"hero"}]}
 
 Requirements:
 - Language: ${LANG_NAMES[params.lang] || 'English'}.
+- Subject focus: ${(params.routing?.subject || 'general').toUpperCase()}.
 - 6 to 8 beats: hook curiosity first, build step-by-step mechanisms in the middle, summarize cleanly at the end.
 - Keep each beat summary <= 14 words; keep each term <= 3 words.
 - ${GRADE_HINTS[params.gradeLevel] || GRADE_HINTS.high_school}
-${cs ? '- CS / DSA focus: include ready-made data structure setup, step-by-step array/tree/graph trace, short highlighted code block, and complexity recap.' : ''}
-${math ? '- Math focus: include plotted function or geometry, concrete numerical example, equation derivation card, and visual slope/secant intuition.' : ''}
-${circuit ? '- Circuit/Physics focus: connect schematic components cleanly via named anchors and show current/force flow.' : ''}
+${useCs ? '- CS / Workflow focus: use flowchart/sequence diagrams, data structures, or step-by-step code traces.' : ''}
+${useMath ? '- Math / Geometry focus: use plotted functions, geometric constructions, and stacked formula cards.' : ''}
+${useChemCircuit ? '- Chemistry / Circuit focus: use molecular rings/chains/reactions or wired circuit components.' : ''}
+${useBio ? '- Biology / Organic focus: use organic cell/organelle/DNA/neuron figures with live tag pointers.' : ''}
 ${params.attachmentNote ? `- Ground the lesson directly in the attached image/document (${params.attachmentNote}).` : ''}
 
 TOPIC: ${params.topic}`;
@@ -232,21 +276,29 @@ export function buildServerLessonPrompt(params: {
   gradeLevel: string;
   lang: string;
   attachmentNote?: string;
+  routing?: PreflightRoutingDecision;
 }): string {
   const eng = getEngine();
   const dom = classifyDomains(params.topic, Boolean(params.attachmentNote));
+  const mods = new Set(params.routing?.modules || []);
+  const hasRouting = mods.size > 0;
   const extras = eng.iconExtras(params.topic);
 
   let prompt = CORE_SPEC;
   if (eng.ICON_NAMES) prompt += `\nAvailable icon names: ${eng.ICON_NAMES}`;
   if (extras) prompt += `\nTopic-specific icons: ${extras}`;
-  if (dom.cs) prompt += `\n${DS_SPEC}`;
-  if (dom.math) prompt += `\n${MATH_SPEC}`;
-  if (dom.circuit || dom.workflow) prompt += `\n${CIRCUIT_WORKFLOW_SPEC}`;
-  if (dom.data) prompt += `\n${DATA_SPEC}`;
+
+  // Inject ONLY the scoped figure-library grammar modules needed for this topic
+  if (hasRouting ? mods.has('flowchart') : dom.workflow) prompt += `\n${WORKFLOW_SEQUENCE_SPEC}`;
+  if (hasRouting ? mods.has('cs_traces') : dom.cs) prompt += `\n${DS_SPEC}`;
+  if (hasRouting ? mods.has('math_geometry') : dom.math) prompt += `\n${MATH_GEOMETRY_SPEC}`;
+  if (hasRouting ? mods.has('chemistry') : dom.circuit) prompt += `\n${CHEMISTRY_CIRCUIT_SPEC}`;
+  if (hasRouting ? mods.has('organic_bio') : dom.physicsBio) prompt += `\n${ORGANIC_BIO_SPEC}`;
+  if (hasRouting ? mods.has('data_charts') : dom.data) prompt += `\n${DATA_SPEC}`;
+  if (params.routing?.needsMidCheckpoints ?? true) prompt += `\n${CHECKPOINT_SPEC}`;
   if (params.gradeLevel === 'elementary') prompt += `\n${KID_SPEC}`;
 
-  prompt += `\n\nTOPIC: ${params.topic}\nLanguage: ${LANG_NAMES[params.lang] || 'English'} (set "lang":"${params.lang}" on line 1).\n${GRADE_HINTS[params.gradeLevel] || GRADE_HINTS.high_school}`;
+  prompt += `\n\nTOPIC: ${params.topic}\nSubject: ${(params.routing?.subject || 'general').toUpperCase()}\nLanguage: ${LANG_NAMES[params.lang] || 'English'} (set "lang":"${params.lang}" on line 1).\n${GRADE_HINTS[params.gradeLevel] || GRADE_HINTS.high_school}`;
 
   if (params.attachmentNote) {
     prompt += `\nATTACHED REFERENCE: Teach directly from the provided ${params.attachmentNote}. Extract its key diagram, equations, or structure onto the whiteboard faithfully.`;
@@ -380,6 +432,35 @@ export function repairSceneWithEngine(params: {
 
   const remainingErrorMsgs = geo.remainingErrors.map((err) => `${err.type}: ${err.a}${err.b ? ` vs ${err.b}` : ''}`);
 
+  let validCheckpoint: SceneCheckpoint | undefined;
+  const rawCp = params.rawScene.checkpoint;
+  if (rawCp && typeof rawCp === 'object' && !Array.isArray(rawCp)) {
+    const cpObj = rawCp as Record<string, unknown>;
+    const question = String(cpObj.question || '').trim().slice(0, 180);
+    const options = Array.isArray(cpObj.options)
+      ? cpObj.options
+          .map((o) => String(o || '').trim().slice(0, 90))
+          .filter(Boolean)
+          .slice(0, 4)
+      : [];
+    if (question && options.length >= 2) {
+      const idxRaw = Number(cpObj.correctIndex);
+      const correctIndex = Number.isInteger(idxRaw) && idxRaw >= 0 && idxRaw < options.length ? idxRaw : 0;
+      const validIds = new Set(knownAfter.keys());
+      const highlightIds = Array.isArray(cpObj.highlightIds)
+        ? cpObj.highlightIds.map(String).filter((id) => validIds.has(id)).slice(0, 4)
+        : undefined;
+      validCheckpoint = {
+        id: String(cpObj.id || `chk_${params.rawScene.beat || Date.now().toString(36)}`).slice(0, 32),
+        question,
+        options,
+        correctIndex,
+        explanation: String(cpObj.explanation || 'Review the highlighted part of the drawing above.').slice(0, 220),
+        ...(highlightIds?.length ? { highlightIds } : {}),
+      };
+    }
+  }
+
   const scene: SceneRecord = {
     say: String(params.rawScene.say || '').slice(0, 420),
     clear,
@@ -388,6 +469,7 @@ export function repairSceneWithEngine(params: {
     pause: Math.min(4, Math.max(0, Number(params.rawScene.pause) || 0)),
     beat: Math.min(99, Math.max(0, Math.round(Number(params.rawScene.beat) || 0))),
     inserted: Boolean(params.rawScene.inserted),
+    ...(validCheckpoint ? { checkpoint: validCheckpoint, stopAfter: true } : params.rawScene.stopAfter ? { stopAfter: true } : {}),
   };
 
   return {

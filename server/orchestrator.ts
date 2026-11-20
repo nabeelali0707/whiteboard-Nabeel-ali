@@ -5,6 +5,12 @@ import {
   setCachedLesson,
 } from './cache.ts';
 import {
+  routeTopicWithDecisionEngine,
+  type DecisionEngineChoice,
+  type PreflightRoutingDecision,
+  type SubjectScope,
+} from './decision.ts';
+import {
   buildRepairScenePrompt,
   buildServerLessonPrompt,
   buildServerPlanPrompt,
@@ -406,6 +412,13 @@ export async function streamModelText(params: {
   }, signal);
 }
 
+export interface StudyPackSections {
+  notes?: boolean;
+  formulas?: boolean;
+  flashcards?: boolean;
+  quiz?: boolean;
+}
+
 export async function generateStudyPackServer(params: {
   title: string;
   topic: string;
@@ -413,9 +426,17 @@ export async function generateStudyPackServer(params: {
   plan?: Record<string, unknown> | null;
   gradeLevel?: string;
   model?: string;
+  sections?: StudyPackSections;
 }): Promise<Record<string, unknown> | null> {
   const ai = getGeminiClient();
   if (!ai || !params.scenes.length) return null;
+
+  const sec: Required<StudyPackSections> = {
+    notes: params.sections?.notes ?? true,
+    formulas: params.sections?.formulas ?? true,
+    flashcards: params.sections?.flashcards ?? true,
+    quiz: params.sections?.quiz ?? true,
+  };
 
   const allowedModel = resolveGeminiModel(params.model);
   const narrationSummary = params.scenes
@@ -423,18 +444,18 @@ export async function generateStudyPackServer(params: {
     .map((s, idx) => `Scene ${idx + 1}: ${String(s?.say || '')}`)
     .join('\n');
 
-  const prompt = `Create a structured educational Study Companion Pack for a student (${params.gradeLevel || 'high_school'} level) who just watched a whiteboard lesson.
+  const prompt = `Create targeted study materials for a student (${params.gradeLevel || 'high_school'} level) from this whiteboard lesson. Only include items requested below—leave unrequested arrays empty [].
 Lesson Title: ${String(params.title || params.topic || 'Lesson')}
 Learning Goal: ${String(params.plan?.goal || '')}
 Key Terms: ${Array.isArray(params.plan?.terms) ? params.plan.terms.join(', ') : ''}
 Narration Transcript:
 ${narrationSummary}
 
-Generate concise, accurate study materials grounded strictly in this lesson:
-1. 4 to 5 crisp Key Takeaways.
-2. 2 to 4 Formulas, Core Principles, or Complexity Rules (use clean readable math/code notation).
-3. 5 to 6 Active-Recall Flashcards (front question/prompt, concise back answer, and beatRef number).
-4. 4 Multiple-Choice Mastery Quiz questions with 4 options each, the 0-based correctIndex, and a short explanation.`;
+Sections requested:
+1. takeaways: ${sec.notes ? '3 to 5 crisp Key Takeaways.' : 'Return [] (not needed for this brief lesson).'}
+2. formulas: ${sec.formulas ? '2 to 4 Formulas, Core Principles, or Formal Rules.' : 'Return [] (not needed here).'}
+3. flashcards: ${sec.flashcards ? '4 to 6 Active-Recall Flashcards (front, back, beatRef).' : 'Return [] (not needed here).'}
+4. practiceQuiz: ${sec.quiz ? '3 to 4 Multiple-Choice Mastery Quiz questions with 4 options each, 0-based correctIndex, and concise explanation.' : 'Return [] (not needed here).'}`;
 
   const response = await withRetry(() =>
     ai.models.generateContent({
@@ -507,11 +528,13 @@ Generate concise, accurate study materials grounded strictly in this lesson:
 
 export type OrchestratorEvent =
   | { type: 'status'; stage: string; message: string }
+  | { type: 'routing'; routing: PreflightRoutingDecision }
   | { type: 'cache_hit'; key: string; title: string; lang: string }
   | { type: 'meta'; title: string; lang: string }
   | { type: 'plan'; plan: Record<string, unknown> }
   | { type: 'scene'; index: number; scene: SceneRecord; repair: RepairSummary }
   | { type: 'study_pack'; studyPack: Record<string, unknown> }
+  | { type: 'study_pack_skipped'; reason: string }
   | { type: 'done'; totalScenes: number; nudgedCount: number; repairedCount: number; fromCache: boolean }
   | { type: 'error'; message: string };
 
@@ -535,21 +558,40 @@ export async function orchestrateLessonGeneration(params: {
   tier: 'quick' | 'default' | 'complex';
   provider: string;
   model?: string;
+  subjectScope?: SubjectScope;
+  decisionEngine?: DecisionEngineChoice;
   customEndpoint?: CustomEndpointConfig;
   attachment?: MultimodalAttachment | null;
   bypassCache?: boolean;
   signal: AbortSignal;
   emit: (event: OrchestratorEvent) => void;
 }): Promise<void> {
-  const { topic, gradeLevel, lang, tier, provider, model, customEndpoint, attachment, bypassCache, signal, emit } = params;
+  const {
+    topic,
+    gradeLevel,
+    lang,
+    tier,
+    provider,
+    model,
+    subjectScope = 'auto',
+    decisionEngine = 'auto',
+    customEndpoint,
+    attachment,
+    bypassCache,
+    signal,
+    emit,
+  } = params;
 
-  const cacheKey = buildLessonCacheKey({ topic, gradeLevel, lang, tier });
+  const cacheKey = buildLessonCacheKey({ topic, gradeLevel, lang, tier, subjectScope });
   const canUseCache = !attachment && !bypassCache;
 
   if (canUseCache) {
     const cached = getCachedLesson(cacheKey);
     if (cached && cached.scenes.length > 0) {
       emit({ type: 'cache_hit', key: cacheKey, title: cached.title, lang: cached.lang });
+      if (cached.routing) {
+        emit({ type: 'routing', routing: cached.routing as unknown as PreflightRoutingDecision });
+      }
       if (cached.plan) emit({ type: 'plan', plan: cached.plan });
       cached.scenes.forEach((sc, index) => {
         emit({
@@ -560,6 +602,7 @@ export async function orchestrateLessonGeneration(params: {
         });
       });
       if (cached.studyPack) emit({ type: 'study_pack', studyPack: cached.studyPack });
+      else emit({ type: 'study_pack_skipped', reason: 'Quick focused lesson — generate extra study cards on demand.' });
       emit({
         type: 'done',
         totalScenes: cached.scenes.length,
@@ -573,8 +616,20 @@ export async function orchestrateLessonGeneration(params: {
 
   const attachmentNote = attachment ? `${attachment.name} (${attachment.mimeType})` : undefined;
 
-  // Step 1: Plan beats
-  emit({ type: 'status', stage: 'planning', message: 'Planning lesson beats & spatial storyboard...' });
+  // Step 0: Fast Pre-Flight Dual Decision Routing (Gemini Decisions / TypeSafe JEV)
+  emit({ type: 'status', stage: 'routing', message: 'Selecting subject modules & figure library...' });
+  const routing = await routeTopicWithDecisionEngine({
+    topic,
+    gradeLevel,
+    subjectOverride: subjectScope,
+    decisionEngine,
+    hasAttachment: Boolean(attachment),
+  });
+  if (signal.aborted) return;
+  emit({ type: 'routing', routing });
+
+  // Step 1: Plan beats (using scoped domain modules)
+  emit({ type: 'status', stage: 'planning', message: `Planning ${routing.subject} beats & spatial storyboard...` });
   let plan: Record<string, unknown> | null = null;
   let lessonTitle = topic.slice(0, 72);
   let lessonLang = lang || 'en';
@@ -582,7 +637,7 @@ export async function orchestrateLessonGeneration(params: {
   try {
     const planText = await streamModelText({
       cfg: { provider, model, tier: 'quick', customEndpoint },
-      prompt: buildServerPlanPrompt({ topic, gradeLevel, lang, attachmentNote }),
+      prompt: buildServerPlanPrompt({ topic, gradeLevel, lang, attachmentNote, routing }),
       attachment,
       signal,
     });
@@ -605,7 +660,7 @@ export async function orchestrateLessonGeneration(params: {
   }
 
   if (signal.aborted) return;
-  emit({ type: 'status', stage: 'drawing', message: 'Composing scenes & verifying board geometry...' });
+  emit({ type: 'status', stage: 'drawing', message: 'Composing scoped figures & verifying geometry...' });
 
   // Step 2: Stream scene lines and verify/repair incrementally
   const bufferState = { seen: 0 };
@@ -615,7 +670,6 @@ export async function orchestrateLessonGeneration(params: {
   let totalNudged = 0;
   let totalRepairedByModel = 0;
 
-  // Sequential queue ensures strict ordering when Tier-2 repair runs on an incoming scene
   let queue: Promise<void> = Promise.resolve();
   const enqueueObject = (obj: Record<string, unknown>) => {
     queue = queue.then(async () => {
@@ -637,7 +691,6 @@ export async function orchestrateLessonGeneration(params: {
         priorDraws,
       });
 
-      // Tier-2 surgical single-scene repair if elements were wiped or critical lint errors persisted
       const needsModelRepair =
         (checked.lintErrors.length > 0 && (checked.summary.removedCount > 0 || checked.scene.draw.length === 0)) ||
         (Array.isArray(obj.draw) && obj.draw.length > 0 && checked.scene.draw.length === 0);
@@ -702,6 +755,7 @@ export async function orchestrateLessonGeneration(params: {
       gradeLevel,
       lang: lessonLang,
       attachmentNote,
+      routing,
     }),
     attachment,
     signal,
@@ -720,23 +774,36 @@ export async function orchestrateLessonGeneration(params: {
     throw new Error('The model finished without returning whiteboard scenes. Try a clearer prompt or another model.');
   }
 
-  // Step 3: Build structured Study Companion Pack & persist to disk cache
-  emit({ type: 'status', stage: 'study_pack', message: 'Creating flashcards, formulas & mastery quiz...' });
+  // Step 3: Conditional Study Companion Pack (only build notes/formulas/cards when decision router warrants them)
   let studyPack: Record<string, unknown> | null = null;
-  try {
-    studyPack = await generateStudyPackServer({
-      title: lessonTitle,
-      topic,
-      scenes: verifiedScenes,
-      plan,
-      gradeLevel,
-      model: provider === 'gemini' ? model : 'gemini-4-hydrogen',
-    });
-    if (studyPack && !signal.aborted) {
-      emit({ type: 'study_pack', studyPack });
+  if (routing.needsNotes || routing.needsFormulas || routing.needsFlashcards) {
+    emit({ type: 'status', stage: 'study_pack', message: 'Building relevant study notes & recall cards...' });
+    try {
+      studyPack = await generateStudyPackServer({
+        title: lessonTitle,
+        topic,
+        scenes: verifiedScenes,
+        plan,
+        gradeLevel,
+        model: provider === 'gemini' ? model : 'gemini-4-hydrogen',
+        sections: {
+          notes: routing.needsNotes,
+          formulas: routing.needsFormulas,
+          flashcards: routing.needsFlashcards,
+          quiz: true,
+        },
+      });
+      if (studyPack && !signal.aborted) {
+        emit({ type: 'study_pack', studyPack });
+      }
+    } catch {
+      // non-fatal
     }
-  } catch {
-    // non-fatal
+  } else {
+    emit({
+      type: 'study_pack_skipped',
+      reason: 'Skipped heavy study cards for speed — generate notes, formulas, or flashcards anytime in the companion drawer.',
+    });
   }
 
   if (!attachment) {
@@ -747,6 +814,7 @@ export async function orchestrateLessonGeneration(params: {
       lang: lessonLang,
       tier,
       plan,
+      routing: routing as unknown as Record<string, unknown>,
       scenes: verifiedScenes as unknown as Array<Record<string, unknown>>,
       studyPack,
     });

@@ -11,6 +11,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   captionScale: 1,
   providerId: 'gemini',
   modelId: 'gemini-4-hydrogen',
+  decisionEngine: 'auto',
   customProviders: [],
   ttsProvider: 'browser',
   ttsVoice: '',

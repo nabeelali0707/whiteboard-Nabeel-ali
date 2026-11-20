@@ -25,10 +25,12 @@ import type {
   LessonLang,
   LessonPlan,
   MultimodalAttachment,
+  RoutingMetadata,
   SavedLesson,
   SceneVariationMode,
   ServerConfigResponse,
   StudyCompanionPack,
+  SubjectScope,
   WhiteboardScene,
 } from '../types/whiteboard';
 import {
@@ -71,6 +73,7 @@ export const StudioPage: React.FC<StudioPageProps> = ({
     activeLesson?.gradeLevel || settings.defaultGradeLevel
   );
   const [tier, setTier] = useState<DepthTier>('default');
+  const [subjectScope, setSubjectScope] = useState<SubjectScope>('auto');
   const [lang, setLang] = useState<LessonLang>(
     (activeLesson?.lang as LessonLang) || settings.defaultLang
   );
@@ -88,6 +91,7 @@ export const StudioPage: React.FC<StudioPageProps> = ({
   const [micActive, setMicActive] = useState(false);
   const [showPrintGuide, setShowPrintGuide] = useState(false);
   const [studyPackLoading, setStudyPackLoading] = useState(false);
+  const [studyPackSkipReason, setStudyPackSkipReason] = useState<string | null>(null);
   const [attachment, setAttachment] = useState<MultimodalAttachment | null>(null);
   const [regenMode, setRegenMode] = useState<SceneVariationMode | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -122,6 +126,7 @@ export const StudioPage: React.FC<StudioPageProps> = ({
     setSocraticInput('');
     setSocraticFeedback(null);
     setFocusedElement(null);
+    setStudyPackSkipReason(null);
     if (activeLesson?.topic) setQuestion(activeLesson.topic);
   }, [activeLesson?.id]);
 
@@ -164,33 +169,48 @@ export const StudioPage: React.FC<StudioPageProps> = ({
     [settings.customProviders, settings.modelId, settings.providerId]
   );
 
-  const fetchStudyPack = useCallback(async (lesson: SavedLesson) => {
-    if (!lesson.scenes.length) return;
-    setStudyPackLoading(true);
-    try {
-      const r = await fetch('/api/study-pack', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          title: lesson.title,
-          topic: lesson.topic,
-          scenes: lesson.scenes,
-          plan: lesson.plan,
-          gradeLevel: lesson.gradeLevel || 'high_school',
-          model: settings.providerId === 'gemini' ? settings.modelId : 'gemini-4-hydrogen',
-        }),
-      });
-      if (!r.ok) return;
-      const pack = (await r.json()) as StudyCompanionPack;
-      const updated: SavedLesson = { ...lesson, studyPack: pack, updatedAt: Date.now() };
-      onUpdateActiveLesson(updated);
-      await onSaveLesson(updated);
-    } catch {
-      // keep silent if optional enrichment fails
-    } finally {
-      setStudyPackLoading(false);
-    }
-  }, [onSaveLesson, onUpdateActiveLesson, settings.modelId, settings.providerId]);
+  const fetchStudyPack = useCallback(
+    async (
+      lesson: SavedLesson,
+      sections?: { notes?: boolean; formulas?: boolean; flashcards?: boolean; quiz?: boolean }
+    ) => {
+      if (!lesson.scenes.length) return;
+      setStudyPackLoading(true);
+      try {
+        const r = await fetch('/api/study-pack', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            title: lesson.title,
+            topic: lesson.topic,
+            scenes: lesson.scenes,
+            plan: lesson.plan,
+            gradeLevel: lesson.gradeLevel || 'high_school',
+            model: settings.providerId === 'gemini' ? settings.modelId : 'gemini-4-hydrogen',
+            sections,
+          }),
+        });
+        if (!r.ok) return;
+        const pack = (await r.json()) as StudyCompanionPack;
+        const prev = lesson.studyPack;
+        const merged: StudyCompanionPack = {
+          takeaways: pack.takeaways?.length ? pack.takeaways : prev?.takeaways || [],
+          formulas: pack.formulas?.length ? pack.formulas : prev?.formulas || [],
+          flashcards: pack.flashcards?.length ? pack.flashcards : prev?.flashcards || [],
+          practiceQuiz: pack.practiceQuiz?.length ? pack.practiceQuiz : prev?.practiceQuiz || [],
+        };
+        setStudyPackSkipReason(null);
+        const updated: SavedLesson = { ...lesson, studyPack: merged, updatedAt: Date.now() };
+        onUpdateActiveLesson(updated);
+        await onSaveLesson(updated);
+      } catch {
+        // keep silent if optional enrichment fails
+      } finally {
+        setStudyPackLoading(false);
+      }
+    },
+    [onSaveLesson, onUpdateActiveLesson, settings.modelId, settings.providerId]
+  );
 
   const handleAttachFile = (file: File | undefined | null) => {
     if (!file) return;
@@ -234,7 +254,8 @@ export const StudioPage: React.FC<StudioPageProps> = ({
       setPlaying(false);
       setGenerating(true);
       setErrorBanner(null);
-      setStatusMessage('Planning lesson beats & spatial storyboard...');
+      setStudyPackSkipReason(null);
+      setStatusMessage('Selecting subject modules & figure library...');
       setFocusedElement(null);
 
       const customEndpoint =
@@ -247,13 +268,14 @@ export const StudioPage: React.FC<StudioPageProps> = ({
         id: newId,
         title: q.slice(0, 72),
         topic: q,
-        subject: attachment ? 'Attachment Lesson' : 'Custom Lesson',
+        subject: attachment ? 'Attachment Lesson' : subjectScope !== 'auto' ? subjectScope : 'Custom Lesson',
         gradeLevel: targetGrade,
         lang,
         createdAt: Date.now(),
         updatedAt: Date.now(),
         curated: false,
         plan: null,
+        routing: null,
         scenes: [],
         studyPack: null,
       };
@@ -270,6 +292,8 @@ export const StudioPage: React.FC<StudioPageProps> = ({
             tier,
             provider: settings.providerId,
             model: settings.modelId,
+            subjectScope,
+            decisionEngine: settings.decisionEngine || 'auto',
             customEndpoint,
             attachment: attachment
               ? { name: attachment.name, mimeType: attachment.mimeType, base64Data: attachment.base64Data }
@@ -288,12 +312,21 @@ export const StudioPage: React.FC<StudioPageProps> = ({
         let ndjsonBuf = '';
         let collectedScenes: WhiteboardScene[] = [];
         let gotStudyPack = false;
+        let studyPackSkipped = false;
         let startedPlayback = false;
 
         const handleEvent = (ev: Record<string, unknown>) => {
           const type = String(ev.type || '');
           if (type === 'status' && typeof ev.message === 'string') {
             if (!startedPlayback) setStatusMessage(ev.message);
+          } else if (type === 'routing' && ev.routing && typeof ev.routing === 'object') {
+            const routing = ev.routing as RoutingMetadata;
+            currentLesson = {
+              ...currentLesson,
+              subject: routing.subject || currentLesson.subject,
+              routing,
+            };
+            onUpdateActiveLesson(currentLesson);
           } else if (type === 'cache_hit') {
             currentLesson = {
               ...currentLesson,
@@ -333,12 +366,20 @@ export const StudioPage: React.FC<StudioPageProps> = ({
             }
           } else if (type === 'study_pack' && ev.studyPack && typeof ev.studyPack === 'object') {
             gotStudyPack = true;
+            setStudyPackSkipReason(null);
             currentLesson = {
               ...currentLesson,
               studyPack: ev.studyPack as StudyCompanionPack,
               updatedAt: Date.now(),
             };
             onUpdateActiveLesson(currentLesson);
+          } else if (type === 'study_pack_skipped') {
+            studyPackSkipped = true;
+            setStudyPackSkipReason(
+              typeof ev.reason === 'string'
+                ? ev.reason
+                : 'Study cards skipped for speed — click below anytime to generate them.'
+            );
           } else if (type === 'error') {
             throw new Error(String(ev.message || 'Lesson orchestration failed.'));
           }
@@ -379,7 +420,7 @@ export const StudioPage: React.FC<StudioPageProps> = ({
         onUpdateActiveLesson(finalized);
         await onSaveLesson(finalized);
         setStatusMessage(null);
-        if (!gotStudyPack) {
+        if (!gotStudyPack && !studyPackSkipped) {
           fetchStudyPack(finalized);
         }
       } catch (err) {
@@ -397,7 +438,19 @@ export const StudioPage: React.FC<StudioPageProps> = ({
         setGenerating(false);
       }
     },
-    [attachment, fetchStudyPack, lang, onSaveLesson, onUpdateActiveLesson, settings.customProviders, settings.modelId, settings.providerId, tier]
+    [
+      attachment,
+      fetchStudyPack,
+      lang,
+      onSaveLesson,
+      onUpdateActiveLesson,
+      settings.customProviders,
+      settings.decisionEngine,
+      settings.modelId,
+      settings.providerId,
+      subjectScope,
+      tier,
+    ]
   );
 
   const handleRegenerateScene = async (mode: SceneVariationMode) => {
@@ -711,6 +764,22 @@ export const StudioPage: React.FC<StudioPageProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <select
+              aria-label="Subject library scope"
+              value={subjectScope}
+              onChange={(e) => setSubjectScope(e.target.value as SubjectScope)}
+              className="rounded-lg border border-[var(--rule)] bg-[var(--paper)] px-2.5 py-2 text-xs font-medium text-[var(--ink)] cursor-pointer"
+            >
+              <option value="auto">Auto Subject</option>
+              <option value="math">Mathematics</option>
+              <option value="chemistry">Chemistry</option>
+              <option value="physics">Physics</option>
+              <option value="cs">CS &amp; Systems</option>
+              <option value="biology">Biology</option>
+              <option value="data">Data &amp; Econ</option>
+              <option value="humanities">Humanities</option>
+            </select>
+
             <select
               aria-label="Grade level preset"
               value={gradeLevel}
@@ -1084,6 +1153,17 @@ export const StudioPage: React.FC<StudioPageProps> = ({
               </div>
             ) : companionTab === 'notes' ? (
               <div className="space-y-4">
+                {activeLesson.routing && (
+                  <div className="rounded-lg border border-[var(--rule)] bg-[var(--paper)] px-3.5 py-2.5 text-xs text-[var(--ink-muted)] flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-medium text-[var(--ink)] capitalize">
+                      Subject: {activeLesson.routing.subject}
+                    </span>
+                    <span className="truncate">
+                      Figures: {activeLesson.routing.modules.join(', ')}
+                    </span>
+                  </div>
+                )}
+
                 {activeLesson.plan?.goal && (
                   <div className="rounded-lg border border-[var(--rule)] bg-[var(--paper)] p-3.5 space-y-1">
                     <span className="text-[11px] font-semibold text-[var(--cobalt)]">Learning Goal</span>
@@ -1095,6 +1175,40 @@ export const StudioPage: React.FC<StudioPageProps> = ({
                     )}
                   </div>
                 )}
+
+                {(!activeLesson.studyPack?.takeaways?.length) && (
+                  <div className="rounded-lg border border-[var(--rule)] bg-[var(--paper)] p-3.5 flex items-center justify-between gap-3">
+                    <p className="text-xs text-[var(--ink-muted)]">
+                      {studyPackSkipReason || 'Generate bullet key takeaways for this lesson.'}
+                    </p>
+                    <button
+                      type="button"
+                      disabled={studyPackLoading}
+                      onClick={() =>
+                        fetchStudyPack(activeLesson, { notes: true, formulas: false, flashcards: false, quiz: false })
+                      }
+                      className="rounded-md bg-[#1D4ED8] hover:bg-blue-700 px-3 py-1.5 text-xs font-semibold text-white whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
+                    >
+                      {studyPackLoading ? 'Building...' : 'Build Notes'}
+                    </button>
+                  </div>
+                )}
+
+                {activeLesson.studyPack?.takeaways?.length ? (
+                  <div className="space-y-2">
+                    <h3 className="text-xs font-semibold text-[var(--ink-muted)]">Key Takeaways</h3>
+                    <ul className="space-y-1.5">
+                      {activeLesson.studyPack.takeaways.map((t, i) => (
+                        <li
+                          key={i}
+                          className="rounded-lg border border-[var(--rule)] bg-[var(--paper)] p-3 text-xs leading-relaxed text-[var(--ink)]"
+                        >
+                          {t}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ) : null}
 
                 <div className="space-y-2">
                   <div className="flex items-center justify-between">
@@ -1128,7 +1242,12 @@ export const StudioPage: React.FC<StudioPageProps> = ({
                           <span className="font-mono text-xs font-semibold tabular-nums text-[var(--ink-muted)] shrink-0 pt-0.5">
                             {String(idx + 1).padStart(2, '0')}
                           </span>
-                          <span className="text-xs leading-relaxed text-[var(--ink)]">{sc.say}</span>
+                          <span className="text-xs leading-relaxed text-[var(--ink)] flex-1">{sc.say}</span>
+                          {sc.checkpoint && (
+                            <span className="text-[11px] font-medium text-amber-600 dark:text-amber-400 shrink-0">
+                              Check
+                            </span>
+                          )}
                         </button>
                       );
                     })}
@@ -1139,36 +1258,24 @@ export const StudioPage: React.FC<StudioPageProps> = ({
               <div className="space-y-5">
                 {studyPackLoading ? (
                   <p className="text-xs text-[var(--ink-muted)]">Synthesizing formulas &amp; key takeaways...</p>
-                ) : !activeLesson.studyPack ? (
+                ) : !activeLesson.studyPack?.formulas?.length && !activeLesson.studyPack?.takeaways?.length ? (
                   <div className="py-6 text-center space-y-3">
                     <p className="text-xs text-[var(--ink-muted)]">
-                      Generate structured takeaways, formulas, and flashcards for this lesson.
+                      {studyPackSkipReason || 'Generate structured takeaways and formulas for this lesson.'}
                     </p>
                     <button
                       type="button"
-                      onClick={() => fetchStudyPack(activeLesson)}
+                      onClick={() =>
+                        fetchStudyPack(activeLesson, { notes: true, formulas: true, flashcards: false, quiz: false })
+                      }
                       className="rounded-lg bg-[#1D4ED8] hover:bg-blue-700 px-3.5 py-2 text-xs font-semibold text-white cursor-pointer"
                     >
-                      Build Study Pack
+                      Generate Formulas &amp; Notes
                     </button>
                   </div>
                 ) : (
                   <>
-                    <div className="space-y-2.5">
-                      <h3 className="text-xs font-semibold text-[var(--ink-muted)]">Key Takeaways</h3>
-                      <ul className="space-y-2">
-                        {activeLesson.studyPack.takeaways.map((t, i) => (
-                          <li
-                            key={i}
-                            className="rounded-lg border border-[var(--rule)] bg-[var(--paper)] p-3 text-xs leading-relaxed text-[var(--ink)]"
-                          >
-                            {t}
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-
-                    {activeLesson.studyPack.formulas.length > 0 && (
+                    {activeLesson.studyPack.formulas.length > 0 ? (
                       <div className="space-y-2.5">
                         <h3 className="text-xs font-semibold text-[var(--ink-muted)]">Formulas &amp; Rules</h3>
                         <div className="space-y-2.5">
@@ -1187,6 +1294,35 @@ export const StudioPage: React.FC<StudioPageProps> = ({
                           ))}
                         </div>
                       </div>
+                    ) : (
+                      <div className="rounded-lg border border-[var(--rule)] bg-[var(--paper)] p-3.5 flex items-center justify-between gap-3">
+                        <span className="text-xs text-[var(--ink-muted)]">No formal equations extracted yet.</span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            fetchStudyPack(activeLesson, { notes: false, formulas: true, flashcards: false, quiz: false })
+                          }
+                          className="rounded-md bg-[#1D4ED8] px-3 py-1.5 text-xs font-semibold text-white cursor-pointer"
+                        >
+                          Extract Formulas
+                        </button>
+                      </div>
+                    )}
+
+                    {activeLesson.studyPack.takeaways.length > 0 && (
+                      <div className="space-y-2.5">
+                        <h3 className="text-xs font-semibold text-[var(--ink-muted)]">Key Takeaways</h3>
+                        <ul className="space-y-2">
+                          {activeLesson.studyPack.takeaways.map((t, i) => (
+                            <li
+                              key={i}
+                              className="rounded-lg border border-[var(--rule)] bg-[var(--paper)] p-3 text-xs leading-relaxed text-[var(--ink)]"
+                            >
+                              {t}
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
                     )}
                   </>
                 )}
@@ -1195,12 +1331,16 @@ export const StudioPage: React.FC<StudioPageProps> = ({
               <div className="space-y-4">
                 {!cards.length ? (
                   <div className="py-6 text-center space-y-3">
-                    <p className="text-xs text-[var(--ink-muted)]">No flashcards generated for this lesson yet.</p>
+                    <p className="text-xs text-[var(--ink-muted)]">
+                      {studyPackSkipReason || 'No flashcards generated for this lesson yet.'}
+                    </p>
                     <button
                       type="button"
-                      onClick={() => fetchStudyPack(activeLesson)}
+                      onClick={() =>
+                        fetchStudyPack(activeLesson, { notes: false, formulas: false, flashcards: true, quiz: false })
+                      }
                       disabled={studyPackLoading}
-                      className="rounded-lg bg-[#1D4ED8] px-3.5 py-2 text-xs font-semibold text-white cursor-pointer"
+                      className="rounded-lg bg-[#1D4ED8] px-3.5 py-2 text-xs font-semibold text-white cursor-pointer disabled:opacity-50"
                     >
                       {studyPackLoading ? 'Generating...' : 'Generate Flashcards'}
                     </button>
@@ -1380,9 +1520,11 @@ export const StudioPage: React.FC<StudioPageProps> = ({
                 ) : (
                   <button
                     type="button"
-                    onClick={() => fetchStudyPack(activeLesson)}
+                    onClick={() =>
+                      fetchStudyPack(activeLesson, { notes: false, formulas: false, flashcards: false, quiz: true })
+                    }
                     disabled={studyPackLoading}
-                    className="w-full rounded-lg bg-[#1D4ED8] py-2 text-xs font-semibold text-white cursor-pointer"
+                    className="w-full rounded-lg bg-[#1D4ED8] py-2 text-xs font-semibold text-white cursor-pointer disabled:opacity-50"
                   >
                     {studyPackLoading ? 'Building Quiz...' : 'Generate Mastery Quiz'}
                   </button>

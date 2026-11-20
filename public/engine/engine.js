@@ -289,7 +289,8 @@ function buildEl(el){
   if(typeof Figures!=='undefined'&&Figures.kinds.has(t)){
     const fig=Figures.compile(el);if(!fig||!fig.parts.length){E.o.remove();return null}
     if(fig.dropped)for(let i=0;i<fig.dropped;i++)renderIssue('dropped',el,'invalid figure part');
-    const c=refPt(el.at,[480,280]),b=fig.bounds||[0,0,100,100],bw=Math.max(1,b[2]-b[0]),bh=Math.max(1,b[3]-b[1]),size=clamp(+el.size||3.2,.5,10)*CELL;
+    const defSz=(t==='flowchart'||t==='sequence')?4.4:(t==='formula'||t==='chemistry'||t==='organic')?3.8:3.2;
+    const c=refPt(el.at,[480,280]),b=fig.bounds||[0,0,100,100],bw=Math.max(1,b[2]-b[0]),bh=Math.max(1,b[3]-b[1]),size=clamp(+el.size||defSz,.5,10)*CELL;
     const sc=Math.min(size/Math.max(bw,bh),el.w?clamp(+el.w,.4,11)*CELL/bw:Infinity,el.h?clamp(+el.h,.4,6.5)*CELL/bh:Infinity),tx=c[0]-(b[0]+b[2])*sc/2,ty=c[1]-(b[1]+b[3])*sc/2;
     E.center=c;E.figure=true;const shape=svgEl('g',{transform:`translate(${f1(tx)} ${f1(ty)}) scale(${sc})`});E.g.appendChild(shape);
     for(const part of fig.parts){const before=E.parts.length;
@@ -299,7 +300,7 @@ function buildEl(el){
       if(part.n){E.partNodes[part.n]=E.parts.slice(before).map(p=>p.node);const r=part.bbox;if(r)E.partBounds[part.n]=[tx+r[0]*sc,ty+r[1]*sc,tx+r[2]*sc,ty+r[3]*sc]}
     }
     for(const [name,p] of Object.entries(fig.anchors||{}))E.anchors[name]=[tx+p[0]*sc,ty+p[1]*sc];
-    if(el.label&&t!=='pill'&&t!=='equation')label(E,el.label,c[0],ty+b[3]*sc+26,28,color);return E
+    if(el.label&&t!=='pill'&&t!=='equation'&&t!=='formula')label(E,el.label,c[0],ty+b[3]*sc+26,28,color);return E
   }
 
   if(t==='text'){const c=refPt(el.at,[480,280]),size=SIZES[el.size]||SIZES.m,str=String(el.text||'').slice(0,240);if(!str){E.g.remove();return null}
@@ -569,5 +570,12 @@ async function autoFrame(tok){
   const cx=f.from[0],cy=f.from[1],w=W/f.s,h=H/f.s;
   await camera([cx-w/2,cy-h/2,cx+w/2,cy+h/2],f.s,tok);
 }
+function spotlightIds(ids){
+  if(!Array.isArray(ids)||S.dry)return;
+  for(const raw of ids){
+    const a=refInfo(String(raw));
+    if(a&&a.E)startAnim(a.E,'flash');
+  }
+}
 window.WT_BIND_BOARD=bindBoard;
-window.WT_ENGINE={S,bindBoard,clearNow,clearBoard,drawEl,fontsReady,refInfo,refPt,refBounds,penShow,penHide,camera,autoFrame};
+window.WT_ENGINE={S,bindBoard,clearNow,clearBoard,drawEl,fontsReady,refInfo,refPt,refBounds,penShow,penHide,camera,autoFrame,spotlightIds};

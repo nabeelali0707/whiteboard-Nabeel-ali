@@ -18,6 +18,7 @@ export interface CachedLessonRecord {
   lang: string;
   tier: string;
   plan: Record<string, unknown> | null;
+  routing?: Record<string, unknown> | null;
   scenes: Array<Record<string, unknown>>;
   studyPack: Record<string, unknown> | null;
   createdAt: number;
@@ -82,12 +83,14 @@ export function buildLessonCacheKey(params: {
   gradeLevel: string;
   lang: string;
   tier: string;
+  subjectScope?: string;
 }): string {
   const normalized = [
     params.topic.trim().toLowerCase().replace(/\s+/g, ' '),
     params.gradeLevel || 'high_school',
     params.lang || 'en',
     params.tier || 'default',
+    params.subjectScope || 'auto',
   ].join('|');
   return crypto.createHash('sha256').update(normalized).digest('hex').slice(0, 24);
 }

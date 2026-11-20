@@ -2,8 +2,14 @@ import 'dotenv/config';
 import express from 'express';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ThinkingLevel, Type } from '@google/genai';
 import { clearLessonCache, getCacheStats } from './server/cache.ts';
+import {
+  evaluateUnifiedDecision,
+  getDecisionAvailability,
+  type DecisionEngineChoice,
+  type GenericDecisionQuestion,
+  type SubjectScope,
+} from './server/decision.ts';
 import type { SceneRecord } from './server/engineBridge.ts';
 import {
   GEMINI_MODELS,
@@ -100,6 +106,7 @@ app.get('/api/config', async (_req, res) => {
     llm,
     tts,
     jev: Boolean(process.env.TYPESAFE_API_KEY),
+    decisionEngines: getDecisionAvailability(),
     dev: process.env.NODE_ENV !== 'production',
     cache: getCacheStats(),
   });
@@ -114,6 +121,8 @@ app.post('/api/generate-lesson', async (req, res) => {
     tier = 'default',
     provider = 'gemini',
     model,
+    subjectScope = 'auto',
+    decisionEngine = 'auto',
     customEndpoint,
     attachment,
     bypassCache = false,
@@ -157,6 +166,22 @@ app.post('/api/generate-lesson', async (req, res) => {
     }
   };
 
+  const validSubject: SubjectScope = [
+    'auto',
+    'math',
+    'chemistry',
+    'physics',
+    'cs',
+    'biology',
+    'data',
+    'humanities',
+  ].includes(String(subjectScope))
+    ? (subjectScope as SubjectScope)
+    : 'auto';
+
+  const validDecisionEngine: DecisionEngineChoice =
+    decisionEngine === 'gemini' || decisionEngine === 'jev' ? decisionEngine : 'auto';
+
   try {
     await orchestrateLessonGeneration({
       topic: topic.trim(),
@@ -165,6 +190,8 @@ app.post('/api/generate-lesson', async (req, res) => {
       tier: tier === 'quick' || tier === 'complex' ? tier : 'default',
       provider: String(provider || 'gemini'),
       model: typeof model === 'string' ? model : undefined,
+      subjectScope: validSubject,
+      decisionEngine: validDecisionEngine,
       customEndpoint,
       attachment: validatedAttachment,
       bypassCache: Boolean(bypassCache),
@@ -280,7 +307,7 @@ app.post('/api/llm', async (req, res) => {
 });
 
 app.post('/api/study-pack', async (req, res) => {
-  const { title, topic, scenes = [], plan, gradeLevel = 'high_school', model } = req.body || {};
+  const { title, topic, scenes = [], plan, gradeLevel = 'high_school', model, sections } = req.body || {};
   if (!getGeminiClient()) {
     res.status(503).json({
       code: 'not_granted',
@@ -290,7 +317,7 @@ app.post('/api/study-pack', async (req, res) => {
   }
 
   try {
-    const parsed = await generateStudyPackServer({ title, topic, scenes, plan, gradeLevel, model });
+    const parsed = await generateStudyPackServer({ title, topic, scenes, plan, gradeLevel, model, sections });
     if (!parsed) {
       res.status(400).json({ code: 'bad_request', message: 'No scenes provided.' });
       return;
@@ -303,87 +330,28 @@ app.post('/api/study-pack', async (req, res) => {
 });
 
 app.post('/api/decide', async (req, res) => {
-  const { state, questions } = req.body || {};
-  if (typeof state !== 'string' || !Array.isArray(questions) || !questions.length) {
-    res.status(400).json({ code: 'bad_request', message: 'Invalid decide request.' });
+  const { state, questions, engine = 'auto' } = req.body || {};
+  if (typeof state !== 'string' || !state.trim() || !Array.isArray(questions) || !questions.length) {
+    res.status(400).json({ code: 'bad_request', message: 'Invalid decide request: state string and non-empty questions array required.' });
     return;
   }
 
-  if (process.env.TYPESAFE_API_KEY) {
-    try {
-      const up = await fetch('https://api.typesafe.ai/v1/systemone', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${process.env.TYPESAFE_API_KEY}`,
-        },
-        body: JSON.stringify({ state, model: 'jev-latest', questions }),
-        signal: AbortSignal.timeout(4000),
-      });
-      if (up.ok) {
-        const data = await up.json();
-        res.json(data);
-        return;
-      }
-    } catch {
-      // fall through to Gemini classifier
-    }
-  }
-
-  const ai = getGeminiClient();
-  if (!ai) {
-    res.status(503).json({ code: 'not_granted', message: 'No decision backend available.' });
-    return;
-  }
+  const chosenEngine: DecisionEngineChoice = engine === 'gemini' || engine === 'jev' ? engine : 'auto';
 
   try {
-    const prompt = `Classify each question against this state. Return JSON array of answers matching the exact order of questions.
-State:
-${state}
-
-Questions:
-${JSON.stringify(questions)}`;
-
-    const response = await ai.models.generateContent({
-      model: 'gemini-4-hydrogen',
-      contents: prompt,
-      config: {
-        thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-        responseMimeType: 'application/json',
-        responseSchema: {
-          type: Type.OBJECT,
-          properties: {
-            answers: {
-              type: Type.ARRAY,
-              items: {
-                type: Type.OBJECT,
-                properties: {
-                  choice: { type: Type.STRING },
-                  confidence: { type: Type.NUMBER },
-                },
-                required: ['choice', 'confidence'],
-              },
-            },
-          },
-          required: ['answers'],
-        },
-      },
+    const result = await evaluateUnifiedDecision({
+      engine: chosenEngine,
+      state,
+      questions: questions as GenericDecisionQuestion[],
     });
-    const parsed = JSON.parse((response.text || '{"answers":[]}').trim()) as {
-      answers: Array<{ choice: string; confidence: number }>;
-    };
-    res.json({
-      answers: parsed.answers.map((a) => ({
-        answer: a.choice,
-        choice: a.choice,
-        confidence: a.confidence,
-        probabilities: { [a.choice]: a.confidence },
-        verdict: a.confidence >= 0.85 ? 'act' : a.confidence >= 0.6 ? 'ask' : 'escalate',
-      })),
-    });
+    res.json(result);
   } catch (err) {
-    const message = err instanceof Error ? err.message : 'Decision evaluation failed.';
-    res.status(502).json({ code: 'upstream', message });
+    const e = err as Error & { status?: number; code?: string };
+    const status = typeof e.status === 'number' && e.status >= 400 && e.status < 600 ? e.status : 502;
+    res.status(status).json({
+      code: e.code || (status === 503 ? 'not_granted' : 'upstream'),
+      message: e.message || 'Decision evaluation failed.',
+    });
   }
 });
 

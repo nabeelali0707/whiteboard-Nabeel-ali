@@ -1,6 +1,36 @@
 export type GradeLevel = 'elementary' | 'high_school' | 'university' | 'visual';
 export type DepthTier = 'quick' | 'default' | 'complex';
 export type LessonLang = 'en' | 'hi' | 'ar' | 'ur' | 'es' | 'fr';
+export type DecisionEngineChoice = 'auto' | 'gemini' | 'jev';
+export type SubjectScope =
+  | 'auto'
+  | 'math'
+  | 'chemistry'
+  | 'physics'
+  | 'cs'
+  | 'biology'
+  | 'data'
+  | 'humanities';
+
+export interface SceneCheckpoint {
+  question: string;
+  options: string[];
+  correctIndex: number;
+  explanation: string;
+  highlightIds?: string[];
+}
+
+export interface RoutingMetadata {
+  engineUsed: 'gemini-decision-1' | 'jev-latest' | 'manual';
+  subject: Exclude<SubjectScope, 'auto'>;
+  modules: string[];
+  needsNotes: boolean;
+  needsFormulas: boolean;
+  needsFlashcards: boolean;
+  needsMidCheckpoints: boolean;
+  confidence: number;
+  latencyMs: number;
+}
 
 export interface SceneElement {
   t: string;
@@ -25,6 +55,7 @@ export interface WhiteboardScene {
   beat?: number;
   inserted?: boolean;
   stopAfter?: boolean;
+  checkpoint?: SceneCheckpoint;
   dur?: number;
   placed?: boolean;
   crowdingChecked?: boolean;
@@ -94,6 +125,7 @@ export interface SavedLesson {
   updatedAt: number;
   curated?: boolean;
   plan?: LessonPlan | null;
+  routing?: RoutingMetadata | null;
   scenes: WhiteboardScene[];
   quiz?: SocraticQuizItem[];
   studyPack?: StudyCompanionPack | null;
@@ -128,6 +160,10 @@ export interface ServerConfigResponse {
     langVoices?: Record<string, string>;
   }>;
   jev: boolean;
+  decisionEngines?: {
+    geminiDecisions: boolean;
+    typesafeJev: boolean;
+  };
   dev: boolean;
 }
 
@@ -137,6 +173,7 @@ export interface AppSettings {
   captionScale: number;
   providerId: string;
   modelId: string;
+  decisionEngine: DecisionEngineChoice;
   customProviders: CustomProvider[];
   ttsProvider: string;
   ttsVoice: string;
