@@ -1,0 +1,163 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  :root {
+    --font-display: "Bricolage Grotesque", system-ui, sans-serif;
+    --font-sans: "Plus Jakarta Sans", system-ui, sans-serif;
+    --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+    --paper: #F7F5EF;
+    --surface: #FFFFFF;
+    --surface-muted: #EFECE4;
+    --ink: #18181B;
+    --ink-muted: #52525B;
+    --rule: #DFDBD0;
+    --cobalt: #1D4ED8;
+    --capk: 1;
+  }
+
+  .dark {
+    --paper: #111317;
+    --surface: #1A1D24;
+    --surface-muted: #222630;
+    --ink: #F4F2EC;
+    --ink-muted: #A1A1AA;
+    --rule: #2A2F3A;
+    --cobalt: #60A5FA;
+  }
+
+  html {
+    font-family: var(--font-sans);
+    background-color: var(--paper);
+    color: var(--ink);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  body {
+    margin: 0;
+    background-color: var(--paper);
+    color: var(--ink);
+  }
+
+  h1, h2, h3, .font-display {
+    font-family: var(--font-display);
+  }
+
+  code, pre, .font-mono {
+    font-family: var(--font-mono);
+  }
+}
+
+/* Whiteboard SVG Animations (preserved from Whiteboard Teacher Engine) */
+.a-spin {
+  animation: wt-rot 4s linear infinite;
+}
+.a-bob {
+  animation: wt-bob 1.4s ease-in-out infinite;
+}
+.a-pulse {
+  animation: wt-grow 1.2s ease-in-out infinite;
+}
+.a-flash {
+  animation: wt-grow 0.45s ease-in-out 2;
+}
+.a-pop {
+  animation: wt-pop 0.5s cubic-bezier(0.3, 1.6, 0.5, 1) 1;
+}
+.flow {
+  animation: wt-march 0.9s linear infinite;
+}
+.paused .a-spin,
+.paused .a-bob,
+.paused .a-pulse,
+.paused .flow {
+  animation-play-state: paused;
+}
+
+@keyframes wt-rot {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes wt-bob {
+  50% {
+    transform: translateY(-10px);
+  }
+}
+@keyframes wt-grow {
+  50% {
+    transform: scale(1.12);
+  }
+}
+@keyframes wt-march {
+  to {
+    stroke-dashoffset: -24;
+  }
+}
+@keyframes wt-pop {
+  0% {
+    transform: scale(0.82);
+  }
+  60% {
+    transform: scale(1.1);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .a-pop,
+  .a-spin,
+  .a-bob,
+  .a-pulse,
+  .flow {
+    animation: none !important;
+  }
+}
+
+/* Click-to-ask hitboxes on drawn board elements */
+.hit {
+  cursor: help;
+  pointer-events: all;
+}
+.hit:hover {
+  stroke: #1D4ED8;
+  stroke-width: 2.5;
+  stroke-dasharray: 7 5;
+  fill: rgba(29, 78, 216, 0.08);
+}
+.picked {
+  filter: drop-shadow(0 0 6px rgba(29, 78, 216, 0.55));
+}
+
+/* Flashcard 3D Flip Utilities */
+.perspective-1000 {
+  perspective: 1000px;
+}
+.preserve-3d {
+  transform-style: preserve-3d;
+}
+.backface-hidden {
+  backface-visibility: hidden;
+}
+.rotate-y-180 {
+  transform: rotateY(180deg);
+}
+
+/* Print Study Guide */
+@media print {
+  body {
+    background: #FFFFFF !important;
+    color: #18181B !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+  .print-only {
+    display: block !important;
+  }
+  .print-break-inside-avoid {
+    break-inside: avoid;
+  }
+}

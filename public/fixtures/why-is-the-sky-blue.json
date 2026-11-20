@@ -1,0 +1,484 @@
+{
+ "topic": "Why is the sky blue?",
+ "title": "Why is the Sky Blue?",
+ "lang": "en",
+ "plan": {
+  "title": "Why is the Sky Blue?",
+  "lang": "en",
+  "goal": "Understand how sunlight and Earth's atmosphere combine to create a blue sky.",
+  "beats": [
+   "Look up at noon—why isn't the sky green or red?",
+   "Sunlight looks white, but it actually contains all colors of the rainbow.",
+   "Light travels in waves, and each color has a different wavelength.",
+   "Red light has long waves; blue light has very short, choppy waves.",
+   "Earth is surrounded by an atmosphere full of gases and particles.",
+   "Sunlight crashes into these gas molecules in our atmosphere.",
+   "Short blue waves scatter in every direction much more than other colors.",
+   "Our eyes perceive this scattered light, making the whole sky look blue."
+  ],
+  "terms": [
+   "Sunlight",
+   "Wavelength",
+   "Atmosphere",
+   "Scattering"
+  ]
+ },
+ "provider": "gemini",
+ "generatedAt": "2026-11-07T10:40:59.396Z",
+ "scenes": [
+  {
+   "say": "Look up at noon—why isn't the sky green or red? Let's find out!",
+   "clear": true,
+   "draw": [
+    {
+     "t": "text",
+     "text": "Why is the sky blue?",
+     "at": [
+      6,
+      0.9
+     ],
+     "size": "xl",
+     "color": "blue",
+     "underline": true
+    },
+    {
+     "t": "icon",
+     "name": "sun",
+     "at": [
+      6,
+      2.5
+     ],
+     "size": 2,
+     "color": "orange"
+    },
+    {
+     "t": "icon",
+     "name": "person",
+     "at": [
+      6,
+      5.5
+     ],
+     "size": 1.5,
+     "color": "ink",
+     "id": "p1"
+    },
+    {
+     "t": "arrow",
+     "from": [
+      6,
+      3.7
+     ],
+     "to": [
+      6,
+      4.6
+     ],
+     "color": "blue",
+     "flow": true
+    }
+   ],
+   "pause": 0,
+   "beat": 1
+  },
+  {
+   "say": "Sunlight looks white, but it actually contains all colors of the rainbow mixed together.",
+   "clear": true,
+   "draw": [
+    {
+     "t": "text",
+     "text": "Sunlight",
+     "at": [
+      6,
+      0.9
+     ],
+     "size": "xl",
+     "color": "blue",
+     "underline": true,
+     "cue": "Sunlight"
+    },
+    {
+     "t": "icon",
+     "name": "sun",
+     "at": [
+      3,
+      3.5
+     ],
+     "size": 2.5,
+     "color": "orange",
+     "id": "s1"
+    },
+    {
+     "t": "arrow",
+     "from": [
+      4.5,
+      3.5
+     ],
+     "to": [
+      7.5,
+      3.5
+     ],
+     "color": "red",
+     "flow": true
+    },
+    {
+     "t": "box",
+     "at": [
+      9,
+      3.5
+     ],
+     "w": 2.5,
+     "h": 1.5,
+     "label": "All Colors",
+     "color": "purple",
+     "id": "c1"
+    }
+   ],
+   "pause": 0,
+   "beat": 2
+  },
+  {
+   "say": "Light travels in waves, and each color has a different wavelength, or distance between peaks.",
+   "clear": true,
+   "draw": [
+    {
+     "t": "text",
+     "text": "Wavelength",
+     "at": [
+      6,
+      0.9
+     ],
+     "size": "xl",
+     "color": "blue",
+     "underline": true,
+     "cue": "Wavelength"
+    },
+    {
+     "t": "graph",
+     "at": [
+      6,
+      3.5
+     ],
+     "w": 8,
+     "h": 3.5,
+     "curve": "sine",
+     "color": "blue",
+     "xlabel": "distance",
+     "ylabel": "wave"
+    }
+   ],
+   "pause": 0,
+   "beat": 3
+  },
+  {
+   "say": "Red light has long waves, while blue light has very short, choppy waves.",
+   "clear": true,
+   "draw": [
+    {
+     "t": "text",
+     "text": "Wave Sizes",
+     "at": [
+      6,
+      0.9
+     ],
+     "size": "xl",
+     "color": "blue",
+     "underline": true
+    },
+    {
+     "t": "graph",
+     "at": [
+      6,
+      2.2
+     ],
+     "w": 7,
+     "h": 1.8,
+     "curve": "sine",
+     "color": "red",
+     "xlabel": "red",
+     "ylabel": ""
+    },
+    {
+     "t": "graph",
+     "at": [
+      6,
+      5.2
+     ],
+     "w": 7,
+     "h": 1.8,
+     "curve": "step",
+     "color": "blue",
+     "xlabel": "blue",
+     "ylabel": ""
+    }
+   ],
+   "pause": 0,
+   "beat": 4
+  },
+  {
+   "say": "Earth is surrounded by an atmosphere full of tiny gas molecules like nitrogen and oxygen.",
+   "clear": true,
+   "draw": [
+    {
+     "t": "text",
+     "text": "Atmosphere",
+     "at": [
+      6,
+      0.9
+     ],
+     "size": "xl",
+     "color": "blue",
+     "underline": true,
+     "cue": "Atmosphere"
+    },
+    {
+     "t": "icon",
+     "name": "earth",
+     "at": [
+      6,
+      4
+     ],
+     "size": 3,
+     "color": "blue",
+     "id": "e1"
+    },
+    {
+     "t": "circle",
+     "at": [
+      6,
+      4
+     ],
+     "r": 2.2,
+     "color": "purple",
+     "id": "atm"
+    }
+   ],
+   "pause": 2,
+   "beat": 5
+  },
+  {
+   "say": "Sunlight crashes into these gas molecules in our atmosphere as it streams down.",
+   "clear": true,
+   "draw": [
+    {
+     "t": "text",
+     "text": "Collisions",
+     "at": [
+      6,
+      0.9
+     ],
+     "size": "xl",
+     "color": "blue",
+     "underline": true
+    },
+    {
+     "t": "icon",
+     "name": "sun",
+     "at": [
+      2,
+      3.5
+     ],
+     "size": 2,
+     "color": "orange",
+     "id": "s2"
+    },
+    {
+     "t": "arrow",
+     "from": [
+      2.9,
+      3.5
+     ],
+     "to": [
+      4.7,
+      3.5
+     ],
+     "color": "orange",
+     "flow": true
+    },
+    {
+     "t": "circle",
+     "at": [
+      6,
+      3.5
+     ],
+     "r": 1.2,
+     "label": "Gas",
+     "color": "green",
+     "id": "g1"
+    },
+    {
+     "t": "arrow",
+     "from": [
+      7,
+      3.5
+     ],
+     "to": [
+      9,
+      3.5
+     ],
+     "color": "red",
+     "flow": true
+    },
+    {
+     "t": "icon",
+     "name": "cloud",
+     "at": [
+      10,
+      3.5
+     ],
+     "size": 1.5,
+     "color": "purple"
+    }
+   ],
+   "pause": 0,
+   "beat": 6
+  },
+  {
+   "say": "Because they are so short, blue waves bounce and scatter in every direction much more than other colors.",
+   "clear": true,
+   "draw": [
+    {
+     "t": "text",
+     "text": "Scattering",
+     "at": [
+      6,
+      0.9
+     ],
+     "size": "xl",
+     "color": "blue",
+     "underline": true,
+     "cue": "Scattering"
+    },
+    {
+     "t": "circle",
+     "at": [
+      6,
+      3.5
+     ],
+     "r": 1.5,
+     "label": "Gas",
+     "color": "green",
+     "id": "g2"
+    },
+    {
+     "t": "arrow",
+     "from": [
+      6,
+      2
+     ],
+     "to": [
+      3,
+      1.5
+     ],
+     "color": "blue",
+     "flow": true
+    },
+    {
+     "t": "arrow",
+     "from": [
+      6,
+      2
+     ],
+     "to": [
+      9,
+      1.5
+     ],
+     "color": "blue",
+     "flow": true
+    },
+    {
+     "t": "arrow",
+     "from": [
+      6,
+      5
+     ],
+     "to": [
+      3,
+      5.5
+     ],
+     "color": "blue",
+     "flow": true
+    },
+    {
+     "t": "arrow",
+     "from": [
+      6,
+      5
+     ],
+     "to": [
+      9,
+      5.5
+     ],
+     "color": "blue",
+     "flow": true
+    }
+   ],
+   "pause": 0,
+   "beat": 7
+  },
+  {
+   "say": "Our eyes perceive this scattered light from all around us, making the whole sky look blue!",
+   "clear": true,
+   "draw": [
+    {
+     "t": "text",
+     "text": "The Blue Sky",
+     "at": [
+      6,
+      0.9
+     ],
+     "size": "xl",
+     "color": "blue",
+     "underline": true
+    },
+    {
+     "t": "icon",
+     "name": "earth",
+     "at": [
+      6,
+      4
+     ],
+     "size": 2.5,
+     "color": "blue"
+    },
+    {
+     "t": "icon",
+     "name": "person",
+     "at": [
+      6,
+      2.2
+     ],
+     "size": 1.2,
+     "color": "ink",
+     "id": "per"
+    },
+    {
+     "t": "arrow",
+     "from": [
+      6,
+      3
+     ],
+     "to": [
+      6,
+      2.5
+     ],
+     "color": "blue",
+     "flow": true
+    },
+    {
+     "t": "bubble",
+     "text": "It's blue!",
+     "at": [
+      8.5,
+      1.8
+     ],
+     "to": [
+      6.5,
+      2.1
+     ],
+     "color": "blue"
+    }
+   ],
+   "pause": 0,
+   "beat": 8
+  }
+ ]
+}
