@@ -1,3 +1,5 @@
+import { AnimatePresence, motion } from 'motion/react';
+import { EASE_OUT, SPRING_SNAPPY, Reveal } from '../lib/motionKit';
 import React, { useMemo, useState } from 'react';
 import { ArrowRight, Play, Search } from 'lucide-react';
 import { CURATED_TOPICS } from '../lib/curatedCatalog';
@@ -88,13 +90,18 @@ export const TopicExplorer: React.FC<TopicExplorerProps> = ({
               key={subj}
               type="button"
               onClick={() => setSubjectFilter(subj)}
-              className={`px-3 py-1.5 rounded-md text-xs font-medium whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
-                subjectFilter === subj
-                  ? 'bg-[var(--surface)] text-[var(--ink)] shadow-sm'
-                  : 'text-[var(--ink-muted)] hover:text-[var(--ink)]'
+              className={`relative px-3 py-1.5 rounded-md text-xs font-medium whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                subjectFilter === subj ? 'text-[var(--ink)]' : 'text-[var(--ink-muted)] hover:text-[var(--ink)]'
               }`}
             >
-              {subj}
+              {subjectFilter === subj && (
+                <motion.span
+                  layoutId="subject-pill"
+                  className="absolute inset-0 rounded-md bg-[var(--surface)] shadow-sm"
+                  transition={SPRING_SNAPPY}
+                />
+              )}
+              <span className="relative">{subj}</span>
             </button>
           ))}
         </div>
@@ -105,13 +112,18 @@ export const TopicExplorer: React.FC<TopicExplorerProps> = ({
               key={g.id}
               type="button"
               onClick={() => setGradeFilter(g.id)}
-              className={`px-3 py-1.5 rounded-md text-xs font-medium whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
-                gradeFilter === g.id
-                  ? 'bg-[var(--surface)] text-[var(--ink)] shadow-sm'
-                  : 'text-[var(--ink-muted)] hover:text-[var(--ink)]'
+              className={`relative px-3 py-1.5 rounded-md text-xs font-medium whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                gradeFilter === g.id ? 'text-[var(--ink)]' : 'text-[var(--ink-muted)] hover:text-[var(--ink)]'
               }`}
             >
-              {g.label}
+              {gradeFilter === g.id && (
+                <motion.span
+                  layoutId="grade-pill"
+                  className="absolute inset-0 rounded-md bg-[var(--surface)] shadow-sm"
+                  transition={SPRING_SNAPPY}
+                />
+              )}
+              <span className="relative">{g.label}</span>
             </button>
           ))}
         </div>
@@ -119,7 +131,7 @@ export const TopicExplorer: React.FC<TopicExplorerProps> = ({
 
       {/* Curated Topic Grid */}
       {filtered.length === 0 ? (
-        <div className="rounded-xl panel-hard bg-[var(--surface)] p-10 text-center space-y-3">
+        <motion.div initial={{ opacity: 0, scale: 0.97 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 0.35, ease: EASE_OUT }} className="rounded-xl panel-hard bg-[var(--surface)] p-10 text-center space-y-3">
           <p className="font-display text-lg font-semibold text-[var(--ink)]">
             No curated topics match "{search || subjectFilter}"
           </p>
@@ -136,14 +148,20 @@ export const TopicExplorer: React.FC<TopicExplorerProps> = ({
               <ArrowRight className="w-4 h-4" />
             </button>
           )}
-        </div>
+        </motion.div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {filtered.map((topic) => {
+          <AnimatePresence mode="popLayout" initial={true}>
+          {filtered.map((topic, i) => {
             const saved = savedLessons.find((l) => l.id === topic.slug || l.title === topic.title);
             return (
-              <article
+              <motion.article
                 key={topic.slug}
+                layout
+                initial={{ opacity: 0, y: 18 }}
+                animate={{ opacity: 1, y: 0, transition: { duration: 0.4, ease: EASE_OUT, delay: Math.min(i, 9) * 0.05 } }}
+                exit={{ opacity: 0, scale: 0.96, transition: { duration: 0.15 } }}
+                whileHover={{ y: -3 }}
                 className="rounded-xl panel-hard bg-[var(--surface)] p-6 flex flex-col justify-between gap-5 hover:border-[var(--cobalt)] transition-colors"
               >
                 <div className="space-y-2.5">
@@ -173,9 +191,10 @@ export const TopicExplorer: React.FC<TopicExplorerProps> = ({
                     <span>Launch Lesson</span>
                   </button>
                 </div>
-              </article>
+              </motion.article>
             );
           })}
+          </AnimatePresence>
         </div>
       )}
 
@@ -189,12 +208,12 @@ export const TopicExplorer: React.FC<TopicExplorerProps> = ({
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {PROMPT_STARTERS.map((starter) => (
+          {PROMPT_STARTERS.map((starter, i) => (
+            <Reveal key={starter.title} delay={(i % 3) * 0.06}>
             <button
-              key={starter.title}
               type="button"
               onClick={() => onLaunchQuestion(starter.title, starter.grade)}
-              className="text-left rounded-xl panel-hard bg-[var(--surface)] p-4 hover:border-[var(--cobalt)] transition-colors cursor-pointer flex items-center justify-between gap-4"
+              className="group w-full text-left rounded-xl panel-hard bg-[var(--surface)] p-4 hover:border-[var(--cobalt)] transition-colors cursor-pointer flex items-center justify-between gap-4"
             >
               <div className="space-y-1 min-w-0">
                 <p className="text-xs text-[var(--ink-muted)]">
@@ -202,8 +221,9 @@ export const TopicExplorer: React.FC<TopicExplorerProps> = ({
                 </p>
                 <p className="text-sm font-semibold text-[var(--ink)] truncate">{starter.title}</p>
               </div>
-              <ArrowRight className="w-4 h-4 text-[var(--cobalt)] shrink-0" />
+              <ArrowRight className="w-4 h-4 text-[var(--cobalt)] shrink-0 transition-transform duration-200 group-hover:translate-x-1" />
             </button>
+            </Reveal>
           ))}
         </div>
       </section>
