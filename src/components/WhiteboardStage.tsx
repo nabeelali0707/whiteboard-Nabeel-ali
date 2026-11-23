@@ -586,15 +586,10 @@ export const WhiteboardStage: React.FC<WhiteboardStageProps> = ({
         </div>
       </div>
 
-      {/* 16:9-ish 960x560 Crisp White Marker Canvas with subtle drafting grid */}
+      {/* 16:9-ish 960x560 Crisp White Marker Canvas */}
       <div
         className="relative aspect-[960/560] w-full max-h-[calc(100vh-11rem)] mx-auto bg-white overflow-hidden select-none"
-        style={{
-          backgroundImage:
-            'linear-gradient(to right, rgba(29,25,21,0.04) 1px, transparent 1px), linear-gradient(to bottom, rgba(29,25,21,0.04) 1px, transparent 1px)',
-          backgroundSize: '40px 40px',
-        }}
-      >
+>
         <svg
           ref={boardRef}
           id={compact ? undefined : 'board'}

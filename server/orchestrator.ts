@@ -152,7 +152,7 @@ export async function withRetry<T>(
       if (signal?.aborted || attempt >= maxAttempts || !isTransientError(err)) {
         throw err;
       }
-      const backoff = Math.min(3200, 350 * Math.pow(2, attempt - 1)) + Math.floor(Math.random() * 180);
+      const backoff = Math.min(6000, 500 * Math.pow(2, attempt - 1)) + Math.floor(Math.random() * 180);
       await new Promise((r) => setTimeout(r, backoff));
     }
   }
@@ -381,35 +381,47 @@ export async function streamModelText(params: {
     throw new Error('GEMINI_API_KEY is not configured in Settings > Secrets. Curated library lessons remain ready to play.');
   }
 
-  const allowedModel = resolveGeminiModel(cfg.model);
-  const thinkingLevel =
-    allowedModel === 'gemini-3.1-flash-lite'
-      ? ThinkingLevel.MINIMAL
-      : cfg.tier === 'complex'
-        ? ThinkingLevel.HIGH
-        : cfg.tier === 'quick'
-          ? ThinkingLevel.LOW
-          : ThinkingLevel.MEDIUM;
-
-  return withRetry(async () => {
-    const stream = await ai.models.generateContentStream({
-      model: allowedModel,
-      contents: buildGeminiContents(prompt, attachment),
-      config: {
-        thinkingConfig: { thinkingLevel },
+  const runGemini = (modelId: 'gemini-4-hydrogen' | 'gemini-3.1-flash-lite') => {
+    const thinkingLevel =
+      modelId === 'gemini-3.1-flash-lite'
+        ? ThinkingLevel.MINIMAL
+        : cfg.tier === 'complex'
+          ? ThinkingLevel.HIGH
+          : cfg.tier === 'quick'
+            ? ThinkingLevel.LOW
+            : ThinkingLevel.MEDIUM;
+    return withRetry(
+      async () => {
+        const stream = await ai.models.generateContentStream({
+          model: modelId,
+          contents: buildGeminiContents(prompt, attachment),
+          config: { thinkingConfig: { thinkingLevel } },
+        });
+        let full = '';
+        for await (const chunk of stream) {
+          if (signal.aborted) break;
+          const text = chunk.text || '';
+          if (!text) continue;
+          full += text;
+          onText?.(full);
+        }
+        return full;
       },
-    });
+      signal,
+      5
+    );
+  };
 
-    let full = '';
-    for await (const chunk of stream) {
-      if (signal.aborted) break;
-      const text = chunk.text || '';
-      if (!text) continue;
-      full += text;
-      onText?.(full);
-    }
-    return full;
-  }, signal);
+  const allowedModel = resolveGeminiModel(cfg.model);
+  try {
+    return await runGemini(allowedModel);
+  } catch (err) {
+    // The chosen model stayed overloaded after several retries: fall back to the other Gemini model once.
+    if (signal.aborted || !isTransientError(err)) throw err;
+    const other = allowedModel === 'gemini-4-hydrogen' ? 'gemini-3.1-flash-lite' : 'gemini-4-hydrogen';
+    console.warn(`Gemini ${allowedModel} unavailable, falling back to ${other}.`);
+    return runGemini(other);
+  }
 }
 
 export interface StudyPackSections {
@@ -549,6 +561,21 @@ function tryParseSingleSceneJson(raw: string): Record<string, unknown> | null {
   } catch {
     return null;
   }
+}
+
+/** Grid cells (A-L x 1-7) taken by earlier clear:false elements placed with an `at` cell or span. */
+function occupiedCellsOf(draws: SceneElement[]): string[] {
+  const cells = new Set<string>();
+  const re = /^([A-La-l])([1-7])(?::([A-La-l])([1-7]))?$/;
+  for (const el of draws as Array<{ at?: unknown }>) {
+    const m = typeof el.at === 'string' ? re.exec(el.at.trim()) : null;
+    if (!m) continue;
+    const c0 = m[1].toUpperCase().charCodeAt(0), r0 = Number(m[2]);
+    const c1 = m[3] ? m[3].toUpperCase().charCodeAt(0) : c0, r1 = m[4] ? Number(m[4]) : r0;
+    for (let c = Math.min(c0, c1); c <= Math.max(c0, c1); c++)
+      for (let r = Math.min(r0, r1); r <= Math.max(r0, r1); r++) cells.add(String.fromCharCode(c) + r);
+  }
+  return [...cells];
 }
 
 export async function orchestrateLessonGeneration(params: {
@@ -707,6 +734,7 @@ export async function orchestrateLessonGeneration(params: {
             errors: checked.lintErrors.length ? checked.lintErrors : ['scene draw array had invalid geometry'],
             knownIds: [...knownBoard.keys()],
             lang: lessonLang,
+            occupiedCells: occupiedCellsOf(priorDraws),
           });
           const repairedText = await streamModelText({
             cfg: { provider, model, tier: 'quick', customEndpoint },
@@ -774,37 +802,12 @@ export async function orchestrateLessonGeneration(params: {
     throw new Error('The model finished without returning whiteboard scenes. Try a clearer prompt or another model.');
   }
 
-  // Step 3: Conditional Study Companion Pack (only build notes/formulas/cards when decision router warrants them)
-  let studyPack: Record<string, unknown> | null = null;
-  if (routing.needsNotes || routing.needsFormulas || routing.needsFlashcards) {
-    emit({ type: 'status', stage: 'study_pack', message: 'Building relevant study notes & recall cards...' });
-    try {
-      studyPack = await generateStudyPackServer({
-        title: lessonTitle,
-        topic,
-        scenes: verifiedScenes,
-        plan,
-        gradeLevel,
-        model: provider === 'gemini' ? model : 'gemini-4-hydrogen',
-        sections: {
-          notes: routing.needsNotes,
-          formulas: routing.needsFormulas,
-          flashcards: routing.needsFlashcards,
-          quiz: true,
-        },
-      });
-      if (studyPack && !signal.aborted) {
-        emit({ type: 'study_pack', studyPack });
-      }
-    } catch {
-      // non-fatal
-    }
-  } else {
-    emit({
-      type: 'study_pack_skipped',
-      reason: 'Skipped heavy study cards for speed — generate notes, formulas, or flashcards anytime in the companion drawer.',
-    });
-  }
+  // Video first: the study pack (notes, formulas, flashcards, quiz) is generated on demand via /api/study-pack.
+  const studyPack: Record<string, unknown> | null = null;
+  emit({
+    type: 'study_pack_skipped',
+    reason: 'Generate notes, formulas, flashcards or a quiz anytime from the companion drawer.',
+  });
 
   if (!attachment) {
     await setCachedLesson(cacheKey, {

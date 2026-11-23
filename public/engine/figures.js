@@ -19,7 +19,7 @@ const Figures=(()=>{
       if(Object.hasOwn(arity,tokens[i]))cmd=tokens[i++];
       else if(!cmd||cmd==='Z')return null;
       if(!count&&cmd!=='M')return null;
-      if(++count>72)return null;
+      if(++count>160)return null;
       const n=arity[cmd];if(i+n>tokens.length)return null;
       const a=tokens.slice(i,i+n).map(Number);if(a.some(v=>!Number.isFinite(v)))return null;i+=n;
       if(cmd==='A'&&(![0,1].includes(a[3])||![0,1].includes(a[4])))return null;
@@ -127,7 +127,7 @@ const Figures=(()=>{
       const nodes=(Array.isArray(e.nodes)?e.nodes:[]).slice(0,6);if(!nodes.length)return[];
       const dir=e.dir==='col'?'col':'row',n=nodes.length,pos={},boxSize={};
       nodes.forEach((nd,i)=>{
-        const id=name(nd&&nd.id)||('n'+i),col=color(nd&&nd.c,c),kind=String(nd&&nd.kind||'process').toLowerCase(),lbl=String(nd&&nd.label||id).slice(0,16);
+        const id=name(nd&&nd.id)||('n'+i),col=color(nd&&nd.c,c),kind=String(nd&&nd.kind||'process').toLowerCase(),lbl=String(nd&&nd.label||id).slice(0,28);
         let cx,cy,w,h;
         if(dir==='col'){cx=50;cy=n===1?50:14+(72/(n-1))*i;w=Math.min(46,Math.max(24,lbl.length*3.2+10));h=Math.min(18,54/Math.max(n,1))}
         else if(n<=3){cx=n===1?50:18+(64/(n-1))*i;cy=50;w=Math.min(28,74/n);h=22}
@@ -144,7 +144,11 @@ const Figures=(()=>{
           const rd=3.5,x0=cx-w/2,y0=cy-h/2,x1=cx+w/2,y1=cy+h/2;
           ps.push({s:'path',d:`M ${fmt(x0+rd)} ${fmt(y0)} H ${fmt(x1-rd)} Q ${fmt(x1)} ${fmt(y0)} ${fmt(x1)} ${fmt(y0+rd)} V ${fmt(y1-rd)} Q ${fmt(x1)} ${fmt(y1)} ${fmt(x1-rd)} ${fmt(y1)} H ${fmt(x0+rd)} Q ${fmt(x0)} ${fmt(y1)} ${fmt(x0)} ${fmt(y1-rd)} V ${fmt(y0+rd)} Q ${fmt(x0)} ${fmt(y0)} ${fmt(x0+rd)} ${fmt(y0)} Z`,c:col,fill:true,n:id});
         }
-        ps.push(text(lbl,[cx,cy+2.5],col==='ink'?'ink':col,Math.min(8,w*.28)));
+        {const words=lbl.split(/\s+/);let lines=[lbl];
+          if(lbl.length>10&&words.length>1){let best=1,bd=1e9;for(let k=1;k<words.length;k++){const d=Math.abs(words.slice(0,k).join(' ').length-words.slice(k).join(' ').length);if(d<bd){bd=d;best=k}}lines=[words.slice(0,best).join(' '),words.slice(best).join(' ')]}
+          const widest=Math.max(...lines.map(l=>l.length)),room=kind==='decision'?w*.7:w-4;
+          const fs=Math.max(3.5,Math.min(8,room/(Math.max(widest,1)*.62),lines.length>1?h/2.6:h));
+          lines.forEach((ln,k)=>ps.push(text(ln,[cx,cy+fs*.33+(k-(lines.length-1)/2)*fs*1.15],col==='ink'?'ink':col,fs)))}
       });
       const edges=Array.isArray(e.edges)&&e.edges.length?e.edges.slice(0,8):nodes.slice(0,-1).map((nd,i)=>[(nd&&nd.id)||('n'+i),(nodes[i+1]&&nodes[i+1].id)||('n'+(i+1))]);
       edges.forEach(ed=>{
@@ -300,14 +304,22 @@ const Figures=(()=>{
     }
     if(t==='table'||t==='grid'){
       let rows=t==='table'?(Array.isArray(e.rows)?e.rows:[]):Array.isArray(e.values)?e.values:[];
-      const nr=cap(t==='grid'?Math.round(num(e.rows,num(e.n,rows.length||3))):rows.length,1,6),nc=cap(t==='grid'?Math.round(num(e.cols,num(e.m,rows.length?Math.max(1,...rows.map(r=>Array.isArray(r)?r.length:0)):3))):Math.max(1,...rows.map(r=>Array.isArray(r)?r.length:0)),1,6),w=88/nc,h=84/nr;
-      for(let r=0;r<nr;r++)for(let k=0;k<nc;k++){const at=[6+(k+.5)*w,8+(r+.5)*h],highlight=Array.isArray(e.hl)&&e.hl.length===2&&e.hl[0]===r&&e.hl[1]===k||Array.isArray(e.hl)&&e.hl.some(v=>Array.isArray(v)&&v[0]===r&&v[1]===k),header=e.header===true&&r===0;ps.push(rect(at,w,h,highlight?'orange':c,!!(highlight||header),r+'_'+k));if(rows[r]&&rows[r][k]!=null)ps.push(text(rows[r][k],at,highlight?'orange':'ink',Math.min(10,h*.5,w*.4)))}return ps;
+      const nr=cap(t==='grid'?Math.round(num(e.rows,num(e.n,rows.length||3))):rows.length,1,6),nc=cap(t==='grid'?Math.round(num(e.cols,num(e.m,rows.length?Math.max(1,...rows.map(r=>Array.isArray(r)?r.length:0)):3))):Math.max(1,...rows.map(r=>Array.isArray(r)?r.length:0)),1,6),h=84/nr;
+      // column widths follow the longest cell text (min share keeps empty columns visible); the text then shrinks to fit its cell
+      const len=k=>Math.max(2,...Array.from({length:nr},(_,r)=>rows[r]&&rows[r][k]!=null?String(rows[r][k]).length:0));
+      const need=Array.from({length:nc},(_,k)=>len(k)+2),tot=need.reduce((x,y)=>x+y,0),ws=need.map(v=>88*v/tot);
+      let x=6;
+      for(let k=0;k<nc;k++){const w=ws[k],cxk=x+w/2;x+=w;
+        for(let r=0;r<nr;r++){const at=[cxk,8+(r+.5)*h],highlight=Array.isArray(e.hl)&&e.hl.length===2&&e.hl[0]===r&&e.hl[1]===k||Array.isArray(e.hl)&&e.hl.some(v=>Array.isArray(v)&&v[0]===r&&v[1]===k),header=e.header===true&&r===0;
+          ps.push(rect(at,w,h,highlight?'orange':c,!!(highlight||header),r+'_'+k));
+          if(rows[r]&&rows[r][k]!=null){const str=String(rows[r][k]);ps.push(text(rows[r][k],at,highlight?'orange':'ink',Math.max(3,Math.min(10,h*.5,(w-2)/(Math.max(str.length,1)*.6)))))}}}
+      return ps;
     }
     return[];
   }
   function compile(e){
     if(!e||!kinds.has(e.t))return null;
-    const raw=e.t==='group'?(Array.isArray(e.parts)?e.parts:[]):presets(e),limit=e.t==='group'?24:96,parts=[],anchors=Object.create(null);let dropped=Math.max(0,raw.length-limit);
+    const raw=e.t==='group'?(Array.isArray(e.parts)?e.parts:[]):presets(e),limit=e.t==='group'?64:96,parts=[],anchors=Object.create(null);let dropped=Math.max(0,raw.length-limit);
     for(const p of raw.slice(0,limit)){const q=part(p,color(e.color));if(!q){dropped++;continue}if(q.n&&Object.hasOwn(anchors,q.n)){dropped++;continue}parts.push(q);if(q.n)anchors[q.n]=[(q.bbox[0]+q.bbox[2])/2,(q.bbox[1]+q.bbox[3])/2]}
     return parts.length?{parts,anchors,bounds:union(parts.map(p=>p.bbox)),dropped}:null;
   }

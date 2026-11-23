@@ -119,14 +119,16 @@ function settle(E,el){E.shape=el.t!=='text';E.ds=DS_KINDS.has(el.t)||el.t==='mas
   // a new headline replaces the old one, it does not dodge it
   if(el.t==='text'&&(el.size==='xl'||el.size==='l'||el.underline)&&(u[1]+u[3])/2<=1.7*CELL)for(const i of blockers(E,bx,by))if(i.kind==='text')wipe(i.E);
   let dx=bx,dy=by,found=false;
-  for(let r=0;r<=320&&!found;r+=16)for(let k=0;k<(r?16:1)&&!found;k++){const a=k*Math.PI/8,x=bx+r*Math.cos(a),y=by+r*Math.sin(a);
+  for(let r=0;r<=640&&!found;r+=16)for(let k=0;k<(r?24:1)&&!found;k++){const a=k*Math.PI/12,x=bx+r*Math.cos(a),y=by+r*Math.sin(a);
     if(within(shift(u,x,y),BOARD)&&!blockers(E,x,y).length){dx=x;dy=y;found=true}}
-  if(!found){const font=E.parts.filter(p=>p.k==='t').map(p=>p.size||99),k=Math.max(.75,font.length?22/Math.min(...font):.75);
-    if(k<1){const c=E.center,scaled=rr=>[c[0]+(rr[0]-c[0])*k,c[1]+(rr[1]-c[1])*k,c[0]+(rr[2]-c[0])*k,c[1]+(rr[3]-c[1])*k],old=E.u,oldT=E.t;E.u=scaled(old);E.t=oldT.map(scaled);
+  if(!found){const c=E.center,old=E.u,oldT=E.t;
+    // no free spot at full size: shrink step by step and look again, instead of stacking on top of something
+    for(const k of[.9,.8,.7,.6]){if(found)break;
+      const scaled=rr=>[c[0]+(rr[0]-c[0])*k,c[1]+(rr[1]-c[1])*k,c[0]+(rr[2]-c[0])*k,c[1]+(rr[3]-c[1])*k];E.u=scaled(old);E.t=oldT.map(scaled);
       const sx=Math.max(BOARD[0]-E.u[0],0)+Math.min(BOARD[2]-E.u[2],0),sy=Math.max(BOARD[1]-E.u[1],0)+Math.min(BOARD[3]-E.u[3],0);
-      for(let r=0;r<=320&&!found;r+=16)for(let j=0;j<(r?16:1)&&!found;j++){const a=j*Math.PI/8,x=sx+r*Math.cos(a),y=sy+r*Math.sin(a);if(within(shift(E.u,x,y),BOARD)&&!blockers(E,x,y).length){dx=x;dy=y;found=true}}
-      if(found){const g=svgEl('g',{transform:`translate(${c[0]} ${c[1]}) scale(${k}) translate(${-c[0]} ${-c[1]})`});while(E.g.firstChild)g.appendChild(E.g.firstChild);E.g.appendChild(g);E.scale=k;u.splice(0,4,...E.u)}else{E.u=old;E.t=oldT}
-    }
+      for(let r=0;r<=640&&!found;r+=16)for(let j=0;j<(r?24:1)&&!found;j++){const a=j*Math.PI/12,x=sx+r*Math.cos(a),y=sy+r*Math.sin(a);if(within(shift(E.u,x,y),BOARD)&&!blockers(E,x,y).length){dx=x;dy=y;found=true}}
+      if(found){const g=svgEl('g',{transform:`translate(${c[0]} ${c[1]}) scale(${k}) translate(${-c[0]} ${-c[1]})`});while(E.g.firstChild)g.appendChild(E.g.firstChild);E.g.appendChild(g);E.scale=k;u.splice(0,4,...E.u)}}
+    if(!found){E.u=old;E.t=oldT}
   }
   // no room left anywhere: wipe what is in the way, like a teacher making space
   // (a mascot or bubble is decoration: it never wipes the lesson, it is left out instead)
@@ -230,9 +232,9 @@ function buildDS(el,E,r,color){const t=el.t,c=refPt(el.at,[480,280]);E.center=c;
   const hl=new Set((Array.isArray(el.hl)?el.hl:[]).map(x=>typeof x==='number'?x:String(x))),HL=COLORS.orange,val=v=>String(v==null?'':v).slice(0,7);
   const ptrs=()=>{const o=el.ptr&&typeof el.ptr==='object'&&!Array.isArray(el.ptr)?el.ptr:{},by={};for(const k of Object.keys(o).slice(0,8)){const i=Math.round(+o[k]);if(i>=0)(by[i]||(by[i]=[])).push(String(k).slice(0,6))}return by};
   if(t==='array'){const items=(Array.isArray(el.items)?el.items:[]).slice(0,12);if(!items.length){E.g.remove();return null}
-    const n=items.length,cw=Math.min(1,10.4/n)*CELL,ch=Math.min(.95*CELL,cw),x0=c[0]-n*cw/2,y0=c[1]-ch/2;
+    const n=items.length,longest=Math.max(1,...items.map(v=>val(v).length)),cw=Math.min(10.4*CELL/n,Math.max(Math.min(1,10.4/n)*CELL,longest*.62*22+16)),ch=Math.min(.95*CELL,Math.max(cw,.7*CELL)),x0=c[0]-n*cw/2,y0=c[1]-ch/2,afs=Math.max(14,Math.min(34,cw*.42,(cw-14)/(longest*.62)));
     E.array={n,cw,ch,x0,y0,range:[0,n-1],probe:null};for(let i=0;i<n;i++){E.anchors[i]=[x0+(i+.5)*cw,c[1]];E.partBounds[i]=[x0+i*cw,y0,x0+(i+1)*cw,y0+ch]}
-    items.forEach((v,i)=>{const on=hl.has(i),col=on?HL:color;addPath(E,rectD(r,x0+i*cw+2,y0,x0+(i+1)*cw-2,y0+ch),col,{fill:on?1:0,w:4});addText(E,val(v),x0+(i+.5)*cw,y0+ch/2+11,Math.min(34,cw*.42),col)});
+    items.forEach((v,i)=>{const on=hl.has(i),col=on?HL:color;addPath(E,rectD(r,x0+i*cw+2,y0,x0+(i+1)*cw-2,y0+ch),col,{fill:on?1:0,w:4});addText(E,val(v),x0+(i+.5)*cw,y0+ch/2+afs*.33,afs,col)});
     if(el.indices!==false)items.forEach((_,i)=>addText(E,String(i),x0+(i+.5)*cw,y0+ch+26,24,COLORS.ink));
     const by=ptrs();for(const i in by)if(+i<n)pointerLabel(E,x0+(+i+.5)*cw,y0+ch+(el.indices===false?10:36),by[i].join(','),COLORS.red);
     return E}
@@ -291,7 +293,11 @@ function buildEl(el){
     if(fig.dropped)for(let i=0;i<fig.dropped;i++)renderIssue('dropped',el,'invalid figure part');
     const defSz=(t==='flowchart'||t==='sequence')?4.4:(t==='formula'||t==='chemistry'||t==='organic')?3.8:3.2;
     const c=refPt(el.at,[480,280]),b=fig.bounds||[0,0,100,100],bw=Math.max(1,b[2]-b[0]),bh=Math.max(1,b[3]-b[1]),size=clamp(+el.size||defSz,.5,10)*CELL;
-    const sc=Math.min(size/Math.max(bw,bh),el.w?clamp(+el.w,.4,11)*CELL/bw:Infinity,el.h?clamp(+el.h,.4,6.5)*CELL/bh:Infinity),tx=c[0]-(b[0]+b[2])*sc/2,ty=c[1]-(b[1]+b[3])*sc/2;
+    const capW=el.w?clamp(+el.w,.4,11)*CELL/bw:Infinity,capH=el.h?clamp(+el.h,.4,6.5)*CELL/bh:Infinity,
+      tsz=fig.parts.filter(q=>q.s==='text').map(q=>q.size||8),minT=tsz.length?Math.min(...tsz):0,
+      sc0=Math.min(size/Math.max(bw,bh),capW,capH),
+      // text must stay readable: grow the figure until its smallest text is 20px, but never past the board or an explicit w/h
+      sc=minT&&minT*sc0<20?Math.min(20/minT,capW,capH,(11*CELL)/bw,(6.2*CELL)/bh):sc0,tx=c[0]-(b[0]+b[2])*sc/2,ty=c[1]-(b[1]+b[3])*sc/2;
     E.center=c;E.figure=true;const shape=svgEl('g',{transform:`translate(${f1(tx)} ${f1(ty)}) scale(${sc})`});E.g.appendChild(shape);
     for(const part of fig.parts){const before=E.parts.length;
       if(part.s==='text')addText(E,part.text,part.at[0],part.at[1],part.size||8,colorOf(part.c||el.color),{parent:shape,free:1});
@@ -303,9 +309,15 @@ function buildEl(el){
     if(el.label&&t!=='pill'&&t!=='equation'&&t!=='formula')label(E,el.label,c[0],ty+b[3]*sc+26,28,color);return E
   }
 
-  if(t==='text'){const c=refPt(el.at,[480,280]),size=SIZES[el.size]||SIZES.m,str=String(el.text||'').slice(0,240);if(!str){E.g.remove();return null}
+  if(t==='text'){const c=refPt(el.at,[480,280]);let size=SIZES[el.size]||SIZES.m;const str=String(el.text||'').slice(0,240);if(!str){E.g.remove();return null}
     E.center=c;
-    if(textW(str,size)>W-28){let fs=size,lines=[];for(const z of [...new Set([size,...Object.values(SIZES).filter(v=>v<size).sort((a,b)=>b-a)])]){fs=z;lines=wrapWords(str,Math.max(4,Math.floor(str.length*(W-28)/textW(str,z))),40);if(lines.every(l=>textW(l,z)<=W-28)&&lines.length*z*1.25<H-24)break}
+    // a long headline shrinks to one line first (down to size m); only then does it wrap
+    if(size>SIZES.m&&textW(str,size)>W-28){for(const z of Object.values(SIZES).filter(v=>v<size&&v>=SIZES.m).sort((a,b)=>b-a)){size=z;if(textW(str,z)<=W-28)break}}
+    // too wide: shrink to ONE line first (down to size m); only below that, wrap
+    let one=size;if(textW(str,size)>W-28){one=0;for(const z of [...new Set([size,...Object.values(SIZES).filter(v=>v<size&&v>=SIZES.m)])].sort((a,b)=>b-a))if(textW(str,z)<=W-28){one=z;break}}
+    if(one&&one<size){const p=addText(E,str,c[0],c[1]+one*.32,one,color,{align:el.align==='left'?'left':'center'});
+      if(el.underline)addPath(E,`M${PT([p.x0,c[1]+one*.32+12])} ${wob([p.x0,c[1]+one*.32+12],[p.x0+p.wd,c[1]+one*.32+9],r,3)}`,color,{w:4});return E}
+    if(!one){let fs=size,lines=[];for(const z of [...new Set(Object.values(SIZES).filter(v=>v<=SIZES.m))].sort((a,b)=>b-a)){fs=z;lines=wrapWords(str,Math.max(4,Math.floor(str.length*(W-28)/textW(str,z))),40);if(lines.every(l=>textW(l,z)<=W-28)&&lines.length*z*1.25<H-24)break}
       if(lines.some(l=>textW(l,fs)>W-28)){renderIssue('dropped',el,'word exceeds board width');E.o.remove();return null}
       lines.forEach((line,i)=>addText(E,line,c[0],c[1]+(i-(lines.length-1)/2)*fs*1.25+fs*.32,fs,color,{align:el.align==='left'?'left':'center'}));return E}
     const p=addText(E,str,c[0],c[1]+size*.32,size,color,{align:el.align==='left'?'left':'center'});
@@ -407,10 +419,17 @@ function buildEl(el){
     for(const series of graph.series){let d='',open=false;for(const p of series.points){const q=point(p);if(!q||q[1]<y0-h-1||q[1]>y0+1){open=false;continue}d+=(open?' L':' M')+PT(q);open=true}if(d)addPath(E,d,colorOf(series.color||el.color),{w:4.5})}
     graph.vectors.forEach((v,i)=>{const a=point(v.from),b=point(v.to);if(!a||!b)return;const col=colorOf(v.color),dir=[b[0]-a[0],b[1]-a[1]],n=Math.hypot(dir[0],dir[1])||1;
       addPath(E,`M${PT(a)} L${PT(b)}`,col,{w:4.5});addPath(E,arrowHead(b,dir,16),col,{w:4.5});E.anchors['v'+(i+1)]=b;
-      if(v.label)addText(E,v.label,b[0]+dir[0]/n*22,b[1]+dir[1]/n*22+8,22,col)});
+      if(v.label){let lx=b[0]+dir[0]/n*22,ly=b[1]+dir[1]/n*22+8;   // keep the label off the axis lines and away from the origin
+        if(Math.abs(ly-8-ay)<20)ly+=ly-8<=ay?-26:34;
+        if(Math.abs(lx-ax)<28)lx+=lx>=ax?26:-26;
+        if(Math.hypot(lx-ax,ly-ay)<40){lx=ax+(dir[0]>=0?44:-44);ly=ay+(dir[1]>=0?34:-20)}
+        addText(E,v.label,lx,ly,22,col)}});
     graph.dots.forEach((d,i)=>{const q=point(d.at);if(!q)return;const col=colorOf(d.color);
       addPath(E,`M${f1(q[0]-6)} ${f1(q[1])} a6 6 0 1 0 12 0 a6 6 0 1 0 -12 0`,col,{w:3,fill:true});E.anchors['p'+(i+1)]=q;
-      if(d.label)addText(E,d.label,q[0]+10,q[1]-10,20,col,{align:'left'})});
+      if(d.label){let lx=q[0]+10,ly=q[1]-10;
+        if(Math.abs(ly-ay)<18)ly=ay-22;
+        if(Math.abs(q[0]-ax)<14)lx=ax+16;
+        addText(E,d.label,lx,ly,20,col,{align:'left'})}});
     if(el.xlabel)addText(E,String(el.xlabel).slice(0,24),x0+w+18,ay+8,22,COLORS.ink,{align:'left'});
     if(el.ylabel)addText(E,String(el.ylabel).slice(0,24),ax,y0-h-24,22,COLORS.ink);return E
   }

@@ -535,11 +535,19 @@ export async function routeTopicWithDecisionEngine(params: {
     },
   ];
 
-  const response = await evaluateUnifiedDecision({
-    engine: decisionEngine,
-    state: statePayload,
-    questions,
-  });
+  // The router is an extra model call before planning: cap its wait and fall back to heuristics.
+  const ROUTER_TIMEOUT_MS = 4000;
+  let response: Awaited<ReturnType<typeof evaluateUnifiedDecision>>;
+  try {
+    response = await Promise.race([
+      evaluateUnifiedDecision({ engine: decisionEngine, state: statePayload, questions }),
+      new Promise<never>((_, reject) =>
+        setTimeout(() => reject(new Error('router timeout')), ROUTER_TIMEOUT_MS)
+      ),
+    ]);
+  } catch {
+    return heuristicFallbackRouting(topic, subjectOverride, gradeLevel);
+  }
 
   const byKey = response.answersByKey;
   const subRaw = String(byKey.primary_subject?.choice || 'math') as Exclude<SubjectScope, 'auto'>;

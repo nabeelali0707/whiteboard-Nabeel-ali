@@ -162,9 +162,12 @@ PRIMITIVES (colors: ink, blue, red, green, orange, purple):
 - Smooth Shapes & Capsules: {"t":"box","at":"left","w":3,"h":1.4,"round":true,"label":"Step A"}, {"t":"pill","at":"center","size":2.4,"label":"Validate Token","fill":true}, {"t":"circle","at":"right","r":1,"label":"Core"}, {"t":"diamond","size":2.2,"label":"Decision?"}, {"t":"cylinder","size":2.2,"label":"Database"}, {"t":"cloud","size":2.4,"label":"Internet"}, {"t":"ellipse","rx":1.6,"ry":1}, {"t":"poly","pts":[[10,90],[50,12],[90,90]]}, {"t":"star"}, {"t":"brace","orient":"h","from":[2,4],"to":[5,4]}.
 - Equations & Derivations: {"t":"equation","at":"center","size":3.8,"color":"blue","lines":["F = m · a","a = F / m"],"hl":1} — multi-line rounded derivation card (1–4 lines, highlight index optional).
 - Circuits & Schematics: {"t":"circuit","kind":"resistor|capacitor|battery|inductor|diode|switch|gate","at":[4,3.5],"size":2,"label":"R = 10Ω","id":"r1"} with named "left" and "right" anchors ("r1.left", "r1.right") for clean wire routing!
-- Bespoke Vector Diagrams: {"t":"group","id":"sys","at":"center","size":3.6,"label":"System","parts":[{"n":"body","s":"path","d":"M 15 50 C 15 15 85 15 85 50 S 15 85 15 50","c":"blue","fill":true},{"n":"core","s":"circle","at":[50,50],"r":14,"c":"orange","fill":true}]} Supports smooth C/S/Q/T/A Bezier & arc commands in 0..100 local space (up to 24 parts).
+- Bespoke Vector Diagrams: {"t":"group","id":"sys","at":"center","size":3.6,"label":"System","parts":[{"n":"body","s":"path","d":"M 15 50 C 15 15 85 15 85 50 S 15 85 15 50","c":"blue","fill":true},{"n":"core","s":"circle","at":[50,50],"r":14,"c":"orange","fill":true}]} Supports smooth C/S/Q/T/A Bezier & arc commands in 0..100 local space (up to 64 parts, paths up to 160 commands).
 - Connectors & Control: {"t":"arrow","from":"a","to":"b","label":"next","curve":0.3,"flow":true}, {"t":"highlight","target":"sys.core","pulse":true}, {"t":"move","target":"sys","to":"right","ms":1400}, {"t":"zoom","target":"sys.core","k":1.5}, {"t":"animate","target":"sys","anim":"pulse"}, {"t":"erase","target":"a"}.
 - Waves & Icons: {"t":"wave","w":4.5,"amp":0.5,"cycles":5,"label":"Signal","arrow":true}, {"t":"icon","name":"atom","size":2.4,"id":"at1","label":"Atom"}.`;
+
+const FREEFORM_SPEC = `FREE-FORM DRAWING (always available): the figure types below are shortcuts, NOT the only option. For anything they do not cover (engines, machines, organs, apparatus, maps, scenes) draw it yourself with {"t":"group"} using custom "path" parts (pistons, crankshafts, valves, cylinders, pipes, gears...) plus circles, rects, lines and short text parts. Build the object from several named parts so you can tag/highlight them, and use several groups side by side if needed.
+PLACEMENT GRID (only you see it): the board is columns A-L by rows 1-7. Set "at" to a cell ("D3") or a span ("B2:E5"); the element is sized to fit its span. Row 1 is the title row. Give each element its own span and leave one empty cell between neighbours. Elements kept with clear:false keep their cells, so never reuse a span that an earlier scene still occupies.`;
 
 const DS_SPEC = `COMPUTER SCIENCE & CODE TRACES:
 - Interactive Code Trace Card (update "mark" across beats with reuse of id to animate stepping through lines!):
@@ -284,7 +287,7 @@ export function buildServerLessonPrompt(params: {
   const hasRouting = mods.size > 0;
   const extras = eng.iconExtras(params.topic);
 
-  let prompt = CORE_SPEC;
+  let prompt = CORE_SPEC + `\n${FREEFORM_SPEC}`;
   if (eng.ICON_NAMES) prompt += `\nAvailable icon names: ${eng.ICON_NAMES}`;
   if (extras) prompt += `\nTopic-specific icons: ${extras}`;
 
@@ -295,7 +298,6 @@ export function buildServerLessonPrompt(params: {
   if (hasRouting ? mods.has('chemistry') : dom.circuit) prompt += `\n${CHEMISTRY_CIRCUIT_SPEC}`;
   if (hasRouting ? mods.has('organic_bio') : dom.physicsBio) prompt += `\n${ORGANIC_BIO_SPEC}`;
   if (hasRouting ? mods.has('data_charts') : dom.data) prompt += `\n${DATA_SPEC}`;
-  if (params.routing?.needsMidCheckpoints ?? true) prompt += `\n${CHECKPOINT_SPEC}`;
   if (params.gradeLevel === 'elementary') prompt += `\n${KID_SPEC}`;
 
   prompt += `\n\nTOPIC: ${params.topic}\nSubject: ${(params.routing?.subject || 'general').toUpperCase()}\nLanguage: ${LANG_NAMES[params.lang] || 'English'} (set "lang":"${params.lang}" on line 1).\n${GRADE_HINTS[params.gradeLevel] || GRADE_HINTS.high_school}`;
@@ -336,13 +338,15 @@ export function buildRepairScenePrompt(params: {
   errors: string[];
   knownIds: string[];
   lang: string;
+  occupiedCells?: string[];
 }): string {
   return `Fix ONLY the broken geometry or dangling references in this single whiteboard scene JSON. Return ONE valid JSON scene line, no markdown.
 Errors detected by layout & lint engine:
 - ${params.errors.join('\n- ')}
 
 Currently visible board IDs: ${params.knownIds.length ? params.knownIds.join(', ') : '(empty board — use clear:true or define figures before referencing them)'}
-Rules:
+${params.occupiedCells?.length ? `Grid cells already occupied by earlier clear:false scenes (place nothing there): ${params.occupiedCells.join(', ')}
+` : ''}Rules:
 - Language: ${LANG_NAMES[params.lang] || 'English'}.
 - Keep the same educational meaning ("say") while fixing draw elements, coordinates (within x 0.9..11.1, y 0.9..6.2), or missing ids.
 - Draw 1 to 4 non-overlapping elements cleanly placed in slots ("title","left","center","right","hero") or spaced coordinates.
