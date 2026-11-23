@@ -28,7 +28,8 @@ const Figures=(()=>{
       else if(cmd==='H'){x=b[0];bounds.push([x,y])}
       else if(cmd==='V'){y=b[0];bounds.push([x,y])}
       else if(cmd==='A'){
-        bounds.push([Math.min(x,b[5])-b[0]*2,Math.min(y,b[6])-b[1]*2],[Math.max(x,b[5])+b[0]*2,Math.max(y,b[6])+b[1]*2]);x=b[5];y=b[6];
+        {const dxs=Math.abs(x-b[5]),dys=Math.abs(y-b[6]),gx=dys>=dxs*1.5?b[0]:dxs>=dys*1.5?0:b[0],gy=dxs>=dys*1.5?b[1]:dys>=dxs*1.5?0:b[1];   // the bulge is sideways of a vertical chord and up/down of a horizontal one
+        bounds.push([Math.min(x,b[5])-gx,Math.min(y,b[6])-gy],[Math.max(x,b[5])+gx,Math.max(y,b[6])+gy])}x=b[5];y=b[6];
       }else{for(let j=0;j<b.length;j+=2)bounds.push([b[j],b[j+1]]);x=b[b.length-2];y=b[b.length-1];if(cmd==='M')start=[x,y]}
       out.push(cmd+(b.length?' '+b.map(fmt).join(' '):''));if(cmd==='M')cmd='L';
     }
@@ -43,7 +44,7 @@ const Figures=(()=>{
     if(p.s==='path'){const q=path(p.d);return q?{...base,...q}:null}
     if(p.s==='text'){
       if(typeof p.text!=='string'||!p.text.trim())return null;
-      const text=Array.from(p.text).slice(0,22).join(''),size=cap(num(p.size,10),6,24);
+      const text=Array.from(p.text).slice(0,22).join(''),size=cap(num(p.size,10),2,24);
       return{...base,s:'text',text,at,size,bbox:[at[0]-text.length*size*.3,at[1]-size*.6,at[0]+text.length*size*.3,at[1]+size*.6]};
     }
     if(p.s==='line'){if(!Array.isArray(p.from)||!Array.isArray(p.to))return null;const a=point(p.from),b=point(p.to);d=`M ${pt(a)} L ${pt(b)}`;bbox=box([a,b])}
@@ -76,9 +77,14 @@ const Figures=(()=>{
       return[{s:'poly',pts,c,fill}];
     }
     if(t==='pill'){
-      const lbl=String(e.text||e.label||'').slice(0,22);
-      const pillParts=[{s:'path',d:'M 16 28 H 84 A 22 22 0 0 1 84 72 H 16 A 22 22 0 0 1 16 28 Z',c,fill},{s:'circle',at:[8,50],r:.5,c,n:'left'},{s:'circle',at:[92,50],r:.5,c,n:'right'}];
-      if(lbl)pillParts.push(text(lbl,[50,53],c==='ink'?'ink':c,Math.min(10,Math.max(7,74/Math.max(lbl.length*.55,1)))));
+      const lbl=String(e.text||e.label||'').replace(/\s+/g,' ').trim().slice(0,40);
+      // a long label wraps to two lines inside a taller pill, and the text is sized from the pill's inner width
+      const words=lbl.split(' ');let lines=[lbl];
+      if(lbl.length>13&&words.length>1){let best=1,bd=1e9;for(let k=1;k<words.length;k++){const d=Math.abs(words.slice(0,k).join(' ').length-words.slice(k).join(' ').length);if(d<bd){bd=d;best=k}}lines=[words.slice(0,best).join(' '),words.slice(best).join(' ')]}
+      const two=lines.length>1,y0=two?20:28,y1=two?80:72,rr=(y1-y0)/2;
+      const pillParts=[{s:'path',d:`M 16 ${y0} H 84 A ${rr} ${rr} 0 0 1 84 ${y1} H 16 A ${rr} ${rr} 0 0 1 16 ${y0} Z`,c,fill},{s:'circle',at:[8,50],r:.5,c,n:'left'},{s:'circle',at:[92,50],r:.5,c,n:'right'}];
+      if(lbl){const widest=Math.max(...lines.map(l=>l.length)),fs=Math.max(3,Math.min(10,64/(widest*.6),two?13:20));
+        lines.forEach((ln,i)=>pillParts.push(text(ln,[50,50+fs*.33+(i-(lines.length-1)/2)*fs*1.15],c==='ink'?'ink':c,fs)))}
       return pillParts;
     }
     if(t==='cylinder')return[{s:'path',d:'M 15 20 C 15 5 85 5 85 20 L 85 80 C 85 95 15 95 15 80 Z',c,fill},{s:'ellipse',at:[50,20],rx:35,ry:11,c}];
@@ -130,10 +136,10 @@ const Figures=(()=>{
         const id=name(nd&&nd.id)||('n'+i),col=color(nd&&nd.c,c),kind=String(nd&&nd.kind||'process').toLowerCase(),lbl=String(nd&&nd.label||id).slice(0,28);
         let cx,cy,w,h;
         if(dir==='col'){cx=50;cy=n===1?50:14+(72/(n-1))*i;w=Math.min(46,Math.max(24,lbl.length*3.2+10));h=Math.min(18,54/Math.max(n,1))}
-        else if(n<=3){cx=n===1?50:18+(64/(n-1))*i;cy=50;w=Math.min(28,74/n);h=22}
+        else if(n<=5){cx=n===1?50:14+(72/(n-1))*i;cy=50;w=Math.min(28,78/n);h=n>=4?26:22}
         else{const row=Math.floor(i/3),per=row===0?3:n-3;cx=per===1?50:18+(64/(per-1))*(i%3);cy=row===0?28:72;w=24;h=18}
         pos[id]=[cx,cy];boxSize[id]=[w,h];
-        if(kind==='start'||kind==='end'){
+        if(false){
           const r=h/2,x0=cx-w/2+r,x1=cx+w/2-r;
           ps.push({s:'path',d:`M ${fmt(x0)} ${fmt(cy-r)} H ${fmt(x1)} A ${fmt(r)} ${fmt(r)} 0 0 1 ${fmt(x1)} ${fmt(cy+r)} H ${fmt(x0)} A ${fmt(r)} ${fmt(r)} 0 0 1 ${fmt(x0)} ${fmt(cy-r)} Z`,c:col,fill:true,n:id});
         }else if(kind==='decision'){
@@ -141,13 +147,14 @@ const Figures=(()=>{
         }else if(kind==='data'){
           const sk=4;ps.push({s:'poly',pts:[[cx-w/2+sk,cy-h/2],[cx+w/2+sk,cy-h/2],[cx+w/2-sk,cy+h/2],[cx-w/2-sk,cy+h/2]],c:col,fill:true,n:id});
         }else{
-          const rd=3.5,x0=cx-w/2,y0=cy-h/2,x1=cx+w/2,y1=cy+h/2;
+          const rd=(kind==='start'||kind==='end')?Math.min(h/2,w/2)*.9:3.5,x0=cx-w/2,y0=cy-h/2,x1=cx+w/2,y1=cy+h/2;
           ps.push({s:'path',d:`M ${fmt(x0+rd)} ${fmt(y0)} H ${fmt(x1-rd)} Q ${fmt(x1)} ${fmt(y0)} ${fmt(x1)} ${fmt(y0+rd)} V ${fmt(y1-rd)} Q ${fmt(x1)} ${fmt(y1)} ${fmt(x1-rd)} ${fmt(y1)} H ${fmt(x0+rd)} Q ${fmt(x0)} ${fmt(y1)} ${fmt(x0)} ${fmt(y1-rd)} V ${fmt(y0+rd)} Q ${fmt(x0)} ${fmt(y0)} ${fmt(x0+rd)} ${fmt(y0)} Z`,c:col,fill:true,n:id});
         }
         {const words=lbl.split(/\s+/);let lines=[lbl];
+          if(lbl.includes('\n'))lines=lbl.split('\n').map(x=>x.trim()).filter(Boolean).slice(0,2);else
           if(lbl.length>10&&words.length>1){let best=1,bd=1e9;for(let k=1;k<words.length;k++){const d=Math.abs(words.slice(0,k).join(' ').length-words.slice(k).join(' ').length);if(d<bd){bd=d;best=k}}lines=[words.slice(0,best).join(' '),words.slice(best).join(' ')]}
           const widest=Math.max(...lines.map(l=>l.length)),room=kind==='decision'?w*.7:w-4;
-          const fs=Math.max(3.5,Math.min(8,room/(Math.max(widest,1)*.62),lines.length>1?h/2.6:h));
+          const fs=Math.max(2,Math.min(8,room/(Math.max(widest,1)*.62),lines.length>1?h/2.6:h));
           lines.forEach((ln,k)=>ps.push(text(ln,[cx,cy+fs*.33+(k-(lines.length-1)/2)*fs*1.15],col==='ink'?'ink':col,fs)))}
       });
       const edges=Array.isArray(e.edges)&&e.edges.length?e.edges.slice(0,8):nodes.slice(0,-1).map((nd,i)=>[(nd&&nd.id)||('n'+i),(nodes[i+1]&&nodes[i+1].id)||('n'+(i+1))]);

@@ -72,6 +72,7 @@ async function refreshLinks(E,tok){if(S.dry)return;const links=connected(E).map(
 /* ---------- board map: what is where. Model coordinates are only a first guess and models routinely stack things,
  * so everything is checked against the board at draw time. Same draw order gives the same layout, so rebuilds match.
  * ponytail: rectangles only (circle corners count as solid), linear scan, fine for the ~30 items a board holds. */
+let rings=[];   // hand-drawn highlight rings currently on the board
 let items=[];   // {E,kind:'shape'|'text'|'line',box,orig,graph,pts}
 const hit=(a,b,p=0)=>a[0]<b[2]+p&&a[2]>b[0]-p&&a[1]<b[3]+p&&a[3]>b[1]-p;
 const within=(a,b)=>a[0]>=b[0]&&a[1]>=b[1]&&a[2]<=b[2]&&a[3]<=b[3];
@@ -110,7 +111,10 @@ function labelFree(r,own,skip){return within(r,BOARD)&&!own.some(p=>inRect(p,r))
 function blockers(E,dx,dy){const out=[],U=shift(E.u,dx,dy),T=E.t.map(r=>shift(r,dx,dy));
   for(const i of items){let bad=T.some(r=>i.kind==='line'?(!E.shape&&i.pts.some(p=>inRect(p,r))):i.kind==='text'&&hit(r,i.box,2));
     if(!bad&&i.kind==='shape')bad=hit(U,i.box,3)&&(E.ds||i.ds||(!within(U,i.box)&&!(E.shape&&within(i.box,U))));   // nesting is fine for boxes, never for a data structure (its box is not a container)
-    if(!bad&&i.kind==='text'&&E.shape)bad=hit(U,i.box,2)&&!within(i.box,U);
+    // a label that merely sits inside a box is fine, but tags (annotations of the drawing) and their leader lines never end up under a new shape
+    const isTag=i.E.src&&i.E.src.t==='tag'&&i.E!==E;
+    if(!bad&&i.kind==='text'&&E.shape)bad=hit(U,i.box,2)&&(!within(i.box,U)||isTag);
+    if(!bad&&i.kind==='line'&&E.shape&&isTag)bad=i.pts.some(p=>inRect(p,U));
     // a shape must not swallow the head of an arrow already drawn (8 px inside, as the checker); arrows passing through, like field lines, are fine
     if(!bad&&i.kind==='line'&&E.shape&&!E.graph&&i.E.src&&i.E.src.t==='arrow'&&i.pts.length){const In=[U[0]+8,U[1]+8,U[2]-8,U[3]-8];bad=inRect(i.pts[i.pts.length-1],In)&&!inRect(i.pts[0],In)}
     if(bad)out.push(i)}return out}
@@ -297,7 +301,9 @@ function buildEl(el){
       tsz=fig.parts.filter(q=>q.s==='text').map(q=>q.size||8),minT=tsz.length?Math.min(...tsz):0,
       sc0=Math.min(size/Math.max(bw,bh),capW,capH),
       // text must stay readable: grow the figure until its smallest text is 20px, but never past the board or an explicit w/h
-      sc=minT&&minT*sc0<20?Math.min(20/minT,capW,capH,(11*CELL)/bw,(6.2*CELL)/bh):sc0,tx=c[0]-(b[0]+b[2])*sc/2,ty=c[1]-(b[1]+b[3])*sc/2;
+      sb=Array.isArray(el.slotBounds)&&el.slotBounds.length===4?el.slotBounds:null,
+      slotW=sb?(sb[2]-sb[0])*CELL/bw:0,slotH=sb?(sb[3]-sb[1])*CELL/bh:0,   // the layout slot is the room the element may really use
+      sc=minT&&minT*sc0<20?Math.min(20/minT,Math.max(capW,slotW),Math.max(capH,slotH),(11*CELL)/bw,(6.2*CELL)/bh):sc0,tx=c[0]-(b[0]+b[2])*sc/2,ty=c[1]-(b[1]+b[3])*sc/2;
     E.center=c;E.figure=true;const shape=svgEl('g',{transform:`translate(${f1(tx)} ${f1(ty)}) scale(${sc})`});E.g.appendChild(shape);
     for(const part of fig.parts){const before=E.parts.length;
       if(part.s==='text')addText(E,part.text,part.at[0],part.at[1],part.size||8,colorOf(part.c||el.color),{parent:shape,free:1});
@@ -351,9 +357,20 @@ function buildEl(el){
     if(!el.anim)E.anim='bob';return E}
   if(t==='tag'){const T=refPt(el.to,null)||refPt(el.at,[480,280]),str=String(el.text||el.label||'').slice(0,24);if(!str){E.g.remove();return null}
     // a label with a leader line to one part of a drawing; the text goes in the first free spot near where it was asked for
-    const size=28,tw=textW(str,size),hh=20,want=refPt(el.at,null)||[T[0]+2.2*CELL,T[1]-1.2*CELL],box=p=>[p[0]-tw/2-6,p[1]-hh,p[0]+tw/2+6,p[1]+hh],cands=[want];
-    for(const d of[1.5,2.1,2.8,3.6])for(let k=0;k<8;k++){const a=-Math.PI/4-k*Math.PI/4;cands.push([T[0]+Math.cos(a)*d*CELL,T[1]+Math.sin(a)*d*CELL*.75])}
-    let P=cands.find(p=>labelFree(box(p),[],[]))||want;P=[clamp(P[0],tw/2+14,W-tw/2-14),clamp(P[1],28,H-22)];
+    const hh=20,want=refPt(el.at,null)||[T[0]+2.2*CELL,T[1]-1.2*CELL];
+    let size=28,tw=textW(str,size),P=null;
+    // the leader line must not cut through other text (sampled along T..label, skipping the end sitting on the part)
+    const lineClear=(p,w)=>{for(let u=.12;u<=1;u+=.08){const q=[T[0]+(p[0]-T[0])*u,T[1]+(p[1]-T[1])*u];
+      if(items.some(i=>i.kind==='text'&&inRect(q,i.box,3)&&!(q[0]>p[0]-w/2-8&&q[0]<p[0]+w/2+8&&q[1]>p[1]-hh-6&&q[1]<p[1]+hh+6)))return false}return true};
+    for(const fs of[28,24,20]){size=fs;tw=textW(str,size);
+      const box=p=>[p[0]-tw/2-6,p[1]-hh,p[0]+tw/2+6,p[1]+hh],cands=[want];
+      for(const d of[1.2,1.6,2.1,2.8,3.6,4.5])for(let k=0;k<12;k++){const ang=-Math.PI/2+k*Math.PI/6;cands.push([T[0]+Math.cos(ang)*d*CELL,T[1]+Math.sin(ang)*d*CELL*.75])}
+      const grid=[];for(let y=36;y<H-30;y+=28)for(let x=tw/2+16;x<W-tw/2-16;x+=40)grid.push([x,y]);
+      grid.sort((m,n)=>Math.hypot(m[0]-T[0],m[1]-T[1])-Math.hypot(n[0]-T[0],n[1]-T[1]));cands.push(...grid);
+      P=cands.find(p=>labelFree(box(p),[],[])&&lineClear(p,tw)&&!inRect(T,box(p),4));
+      if(P)break}
+    if(!P){size=20;tw=textW(str,size);P=want}
+    P=[clamp(P[0],tw/2+14,W-tw/2-14),clamp(P[1],28,H-22)];
     const v=[T[0]-P[0],T[1]-P[1]],k=Math.min((tw/2+8)/(Math.abs(v[0])||1e-6),(hh+4)/(Math.abs(v[1])||1e-6)),st=[P[0]+v[0]*Math.min(k,1),P[1]+v[1]*Math.min(k,1)];E.center=P;
     addPath(E,`M${PT(T)} l0.1 0`,color,{w:10});   // the dot on the part
     if(Math.hypot(st[0]-T[0],st[1]-T[1])>10){addPath(E,`M${PT(T)} ${wob(T,st,r,1.5)}`,color,{w:3});E.lpts=quadPts(T,[(T[0]+st[0])/2,(T[1]+st[1])/2],st).slice(4)}   // the first points sit on the part itself
@@ -569,7 +586,9 @@ async function drawElement(el,tok,instant,max,frac){
   if(el.t==='icon'&&el.name&&!ICONS[String(el.name)]&&typeof pickIcon==='function')await pickIcon(el);
   if(tok!==S.token)return;
   replaceRedrawn(el);   // unknown icon name: the decider picks the nearest real one
-  const E=el.t==='highlight'?ringEl(el):buildEl(el);if(!E){renderIssue('dropped',el,'unsupported or empty element');return}E.src=el;
+  // only the thing being talked about is ringed: a new scene's highlight replaces the earlier scenes' rings
+  if(el.t==='highlight'){for(const x of rings.filter(x=>x.scene!==S.drawScene))wipe(x);rings=rings.filter(x=>x.scene===S.drawScene)}
+  const E=el.t==='highlight'?ringEl(el):buildEl(el);if(!E){renderIssue('dropped',el,'unsupported or empty element');return}E.src=el;if(el.t==='highlight'){E.scene=S.drawScene;rings.push(E)}
   if(el.t==='highlight'&&el.pulse){const a=refInfo(el.target),T=a&&a.E;if(T&&!instant)startAnim(T,'flash')}   // signaling: the thing being talked about also pulses once
   if(el.t!=='highlight'&&el.t!=='arrow'&&el.t!=='line'&&el.t!=='tag'){settle(E,el);if(E.drop){E.o.remove();return}}
   // a seek landed mid-stroke (Timeline.at): show the drawing exactly that far along, with the pen on its tip. Not registered as finished.
@@ -597,7 +616,7 @@ async function camera(box,k,tok){const a=S.vb||[0,0,W,H];let b=[0,0,W,H];
   if(await tween(1100,u=>set(u<.5?2*u*u:1-2*(1-u)**2),tok)&&b[2]===W)S.vb=null}
 
 /* ---------- board state ---------- */
-function clearNow(){if(!board||!layer||!defs)return;S.vb=null;board.setAttribute('viewBox','0 0 '+W+' '+H);items=[];S.els=[];if(typeof clearDebug==='function')clearDebug();layer.replaceChildren();defs.replaceChildren();S.ids.clear();layer.style.opacity=1;layer.style.transition='none'}
+function clearNow(){if(!board||!layer||!defs)return;S.vb=null;board.setAttribute('viewBox','0 0 '+W+' '+H);items=[];rings=[];S.els=[];if(typeof clearDebug==='function')clearDebug();layer.replaceChildren();defs.replaceChildren();S.ids.clear();layer.style.opacity=1;layer.style.transition='none'}
 async function clearBoard(tok){if(!layer){return}if(layer.childNodes.length){layer.style.transition='opacity .28s';layer.style.opacity=0;await sleepRaw(300)}if(tok===S.token)clearNow()}
 async function autoFrame(tok){
   if(S.dry||S.reduce||typeof Layout==='undefined'||!Layout.frameScene||S.vb)return;
