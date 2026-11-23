@@ -250,3 +250,21 @@ body {
 select, textarea { border: 2px solid var(--edge); border-radius: 0.6rem; }
 :focus-visible { outline: 3px solid var(--lime); outline-offset: 2px; box-shadow: 0 0 0 5px var(--edge); }
 ::selection { background: var(--lime); color: #1D1915; }
+
+/* ---------- Motion polish (no color/theme changes) ---------- */
+html { scroll-behavior: smooth; }
+input, select, textarea {
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
+}
+/* Tactile press for plain buttons; hard-shadow buttons/panels keep their own press effect */
+:where(button):not(.btn-hard):not(.panel-hard):not(:disabled):active {
+  transform: scale(0.97);
+}
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
