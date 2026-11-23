@@ -115,3 +115,22 @@ Check the current free-tier limits for each model at https://aistudio.google.com
 - Log one line per model call: `{step, model, promptChars, outputChars, ms, status, cachedTokens}`, from `streamModelText` and `generateStudyPackServer`.
 - Before and after each step, generate the same 5 topics and record total calls, total tokens and time to first scene. The topics are "how an oil engine works", "RAG", "orthogonal matrices", "photosynthesis" and "binary search".
 - A step is done when the call count drops as the table above predicts, and lesson quality stays the same on the 5 topics.
+
+## 6. Status
+
+| Step | State |
+|---|---|
+| 1. Local lesson cache (disk + memory) | Done, tested |
+| 2. No retries on 429, one short wait, no model switch | Done, tested |
+| 3. Heuristic router by default (`WT_AI_ROUTER=1` to opt in) | Done |
+| 4. One batched repair call after streaming (`scene_update` event) | Done |
+| 5. Plan merged into the lesson call (`WT_SEPARATE_PLAN=1` restores old flow) | Done |
+| 6. Study pack: one call for all sections, reused | Done |
+| 7. Request limiter (`WT_GEMINI_RPM`, default 10) and in-flight sharing | Done, tested |
+| 8. Prompt trim, thinking levels, output caps | Partly: study-pack transcript trimmed, output capped. Prompt/thinking-level tuning still open |
+| 9. Client: saved-lesson lookup, early playback | Not started (playback already starts on the first scene) |
+
+**Measured on "how an oil engine works" (Gemini, real call):**
+- Fresh lesson: **1 model call**, 8 scenes, first scene after about 18 s total stream (was at least 3 calls).
+- Same topic again: **0 model calls**, answered in about 150 ms from the local cache.
+- Per-call usage is logged by the server as `[gemini] {model, tier, promptChars, outputChars, ms, cachedTokens}`.
