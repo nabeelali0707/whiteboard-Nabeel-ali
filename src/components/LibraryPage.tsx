@@ -1,5 +1,7 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { Download, Play, Search, Trash2, Upload } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
+import { EASE_OUT, SPRING_SNAPPY, Stagger, StaggerItem } from '../lib/motionKit';
 import type { SavedLesson } from '../types/whiteboard';
 
 interface LibraryPageProps {
@@ -71,7 +73,7 @@ export const LibraryPage: React.FC<LibraryPageProps> = ({
 
   return (
     <div className="mx-auto max-w-[1160px] px-6 py-10 space-y-10">
-      <header className="flex flex-col md:flex-row md:items-end justify-between gap-6 border-b border-[var(--rule)] pb-7">
+      <motion.header initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4, ease: EASE_OUT }} className="flex flex-col md:flex-row md:items-end justify-between gap-6 border-b border-[var(--rule)] pb-7">
         <div className="space-y-2">
           <p className="text-xs font-semibold text-[var(--cobalt)]">Saved Lessons &amp; Progress</p>
           <h1 className="font-display text-3xl font-bold tracking-tight text-[var(--ink)]">Library &amp; <span className="hl">Mastery Tracker</span></h1>
@@ -100,29 +102,29 @@ export const LibraryPage: React.FC<LibraryPageProps> = ({
             </button>
           )}
         </div>
-      </header>
+      </motion.header>
 
       {/* Mastery Summary Strip */}
-      <section className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        <div className="rounded-xl panel-hard bg-[var(--surface)] p-4 space-y-1">
+      <Stagger className="grid grid-cols-2 md:grid-cols-4 gap-4" gap={0.07}>
+        <StaggerItem className="rounded-xl panel-hard bg-[var(--surface)] p-4 space-y-1">
           <span className="text-xs text-[var(--ink-muted)]">Saved Lessons</span>
           <p className="font-display text-2xl font-bold tabular-nums text-[var(--ink)]">{stats.total}</p>
-        </div>
-        <div className="rounded-xl panel-hard bg-[var(--surface)] p-4 space-y-1">
+        </StaggerItem>
+        <StaggerItem className="rounded-xl panel-hard bg-[var(--surface)] p-4 space-y-1">
           <span className="text-xs text-[var(--ink-muted)]">Average Quiz Mastery</span>
           <p className="font-display text-2xl font-bold tabular-nums text-[var(--ink)]">
             {stats.quizzedCount ? `${stats.avgMastery}%` : '—'}
           </p>
-        </div>
-        <div className="rounded-xl panel-hard bg-[var(--surface)] p-4 space-y-1">
+        </StaggerItem>
+        <StaggerItem className="rounded-xl panel-hard bg-[var(--surface)] p-4 space-y-1">
           <span className="text-xs text-[var(--ink-muted)]">Quizzes Completed</span>
           <p className="font-display text-2xl font-bold tabular-nums text-[var(--ink)]">{stats.quizzedCount}</p>
-        </div>
-        <div className="rounded-xl panel-hard bg-[var(--surface)] p-4 space-y-1">
+        </StaggerItem>
+        <StaggerItem className="rounded-xl panel-hard bg-[var(--surface)] p-4 space-y-1">
           <span className="text-xs text-[var(--ink-muted)]">Flashcards Mastered</span>
           <p className="font-display text-2xl font-bold tabular-nums text-[var(--ink)]">{stats.totalMasteredCards}</p>
-        </div>
-      </section>
+        </StaggerItem>
+      </Stagger>
 
       {importError && (
         <p className="text-xs text-red-600 dark:text-red-400" role="alert">
@@ -145,7 +147,7 @@ export const LibraryPage: React.FC<LibraryPageProps> = ({
       )}
 
       {filtered.length === 0 ? (
-        <div className="rounded-xl panel-hard bg-[var(--surface)] p-12 text-center space-y-4">
+        <motion.div initial={{ opacity: 0, scale: 0.97 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 0.4, ease: EASE_OUT }} className="rounded-xl panel-hard bg-[var(--surface)] p-12 text-center space-y-4">
           <h2 className="font-display text-xl font-bold text-[var(--ink)]">
             {lessons.length === 0 ? 'Your study library is empty' : 'No matching lessons found'}
           </h2>
@@ -163,12 +165,17 @@ export const LibraryPage: React.FC<LibraryPageProps> = ({
               Browse Curated Topics
             </button>
           )}
-        </div>
+        </motion.div>
       ) : (
         <div className="divide-y divide-[var(--rule)] rounded-xl panel-hard bg-[var(--surface)] overflow-hidden">
-          {filtered.map((lesson) => (
-            <div
+          <AnimatePresence initial={true} mode="popLayout">
+          {filtered.map((lesson, i) => (
+            <motion.div
               key={lesson.id}
+              layout
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0, transition: { duration: 0.35, ease: EASE_OUT, delay: Math.min(i, 8) * 0.04 } }}
+              exit={{ opacity: 0, x: -24, transition: { duration: 0.2 } }}
               className="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:bg-[var(--paper)]/60 transition-colors"
             >
               <div className="space-y-1 min-w-0">
@@ -199,17 +206,21 @@ export const LibraryPage: React.FC<LibraryPageProps> = ({
                   <Play className="w-3.5 h-3.5" />
                   <span>Open</span>
                 </button>
-                <button
+                <motion.button
+                  whileHover={{ scale: 1.08 }}
+                  whileTap={{ scale: 0.9 }}
+                  transition={SPRING_SNAPPY}
                   type="button"
                   onClick={() => onDeleteLesson(lesson.id)}
                   aria-label={`Remove ${lesson.title}`}
                   className="p-2 rounded-lg border border-[var(--rule)] text-[var(--ink-muted)] hover:text-red-600 hover:border-red-300 cursor-pointer"
                 >
                   <Trash2 className="w-4 h-4" />
-                </button>
+                </motion.button>
               </div>
-            </div>
+            </motion.div>
           ))}
+          </AnimatePresence>
         </div>
       )}
     </div>
