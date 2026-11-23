@@ -367,6 +367,14 @@ export const StudioPage: React.FC<StudioPageProps> = ({
               setActiveSceneIndex(0);
               setPlaying(true);
             }
+          } else if (type === 'scene_update' && ev.scene && typeof ev.scene === 'object' && Number.isInteger(ev.index)) {
+            // a batched model repair replaced an already-shown scene
+            const at = ev.index as number;
+            if (at >= 0 && at < collectedScenes.length) {
+              collectedScenes = collectedScenes.map((existing, i) => (i === at ? (ev.scene as WhiteboardScene) : existing));
+              currentLesson = { ...currentLesson, scenes: collectedScenes, updatedAt: Date.now() };
+              onUpdateActiveLesson(currentLesson);
+            }
           } else if (type === 'study_pack' && ev.studyPack && typeof ev.studyPack === 'object') {
             gotStudyPack = true;
             setStudyPackSkipReason(null);

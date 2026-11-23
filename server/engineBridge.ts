@@ -355,6 +355,22 @@ Broken Scene JSON:
 ${JSON.stringify(params.scene)}`;
 }
 
+export function buildBatchRepairPrompt(params: {
+  scenes: Array<{ index: number; scene: SceneRecord; errors: string[] }>;
+  lang: string;
+}): string {
+  return `Fix ONLY the broken geometry or dangling references in these whiteboard scenes. Return ONE valid JSON scene per line (no markdown), in the same order, each keeping its "index" number exactly as given.
+Rules:
+- Language: ${LANG_NAMES[params.lang] || 'English'}. Keep each scene's "say" meaning.
+- Fix draw elements, grid cells (columns A-L, rows 1-7, e.g. "D3" or "B2:E5") or missing ids. Draw 1 to 4 non-overlapping elements.
+
+${params.scenes
+  .map((p) => `Scene index ${p.index}
+Errors: ${p.errors.join('; ')}
+JSON: ${JSON.stringify({ ...p.scene, index: p.index })}`)
+  .join('\n\n')}`;
+}
+
 export function buildVariationScenePrompt(params: {
   topic: string;
   scene: SceneRecord;

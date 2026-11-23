@@ -11,7 +11,7 @@ import {
   type SubjectScope,
 } from './decision.ts';
 import {
-  buildRepairScenePrompt,
+  buildBatchRepairPrompt,
   buildServerLessonPrompt,
   buildServerPlanPrompt,
   buildVariationScenePrompt,
@@ -570,6 +570,7 @@ export type OrchestratorEvent =
   | { type: 'meta'; title: string; lang: string }
   | { type: 'plan'; plan: Record<string, unknown> }
   | { type: 'scene'; index: number; scene: SceneRecord; repair: RepairSummary }
+  | { type: 'scene_update'; index: number; scene: SceneRecord; repair: RepairSummary }
   | { type: 'study_pack'; studyPack: Record<string, unknown> }
   | { type: 'study_pack_skipped'; reason: string }
   | { type: 'done'; totalScenes: number; nudgedCount: number; repairedCount: number; fromCache: boolean }
@@ -722,6 +723,16 @@ export async function orchestrateLessonGeneration(params: {
   let totalNudged = 0;
   let totalRepairedByModel = 0;
 
+  const pendingRepairs: Array<{
+    index: number;
+    isFirst: boolean;
+    errors: string[];
+    knownBefore: typeof knownBoard;
+    priorBefore: SceneElement[];
+    drawCount: number;
+  }> = [];
+  const MAX_BATCH_REPAIRS = 4;
+
   let queue: Promise<void> = Promise.resolve();
   const enqueueObject = (obj: Record<string, unknown>) => {
     queue = queue.then(async () => {
@@ -747,42 +758,16 @@ export async function orchestrateLessonGeneration(params: {
         (checked.lintErrors.length > 0 && (checked.summary.removedCount > 0 || checked.scene.draw.length === 0)) ||
         (Array.isArray(obj.draw) && obj.draw.length > 0 && checked.scene.draw.length === 0);
 
-      if (needsModelRepair && !signal.aborted) {
-        emit({
-          type: 'status',
-          stage: 'repairing',
-          message: `Refining Scene ${verifiedScenes.length + 1} geometry...`,
+      if (needsModelRepair) {
+        // Do not spend a model call per broken scene: keep the engine-repaired scene and fix all of them in one call below.
+        pendingRepairs.push({
+          index: verifiedScenes.length,
+          isFirst,
+          errors: checked.lintErrors.length ? checked.lintErrors : ['scene draw array had invalid geometry'],
+          knownBefore: knownBoard,
+          priorBefore: priorDraws,
+          drawCount: checked.scene.draw.length,
         });
-        try {
-          const repairPrompt = buildRepairScenePrompt({
-            scene: checked.scene,
-            errors: checked.lintErrors.length ? checked.lintErrors : ['scene draw array had invalid geometry'],
-            knownIds: [...knownBoard.keys()],
-            lang: lessonLang,
-            occupiedCells: occupiedCellsOf(priorDraws),
-          });
-          const repairedText = await streamModelText({
-            cfg: { provider, model, tier: 'quick', customEndpoint },
-            prompt: repairPrompt,
-            signal,
-          });
-          const repObj = tryParseSingleSceneJson(repairedText);
-          if (repObj) {
-            const rechecked = repairSceneWithEngine({
-              rawScene: repObj,
-              isFirst,
-              knownBefore: knownBoard,
-              priorDraws,
-            });
-            if (rechecked.scene.draw.length >= checked.scene.draw.length) {
-              checked = rechecked;
-              checked.summary.repairedByModel = true;
-              totalRepairedByModel++;
-            }
-          }
-        } catch {
-          // keep Tier-1 repaired scene cleanly
-        }
       }
 
       knownBoard = checked.knownAfter;
@@ -825,6 +810,43 @@ export async function orchestrateLessonGeneration(params: {
 
   if (!verifiedScenes.length) {
     throw new Error('The model finished without returning whiteboard scenes. Try a clearer prompt or another model.');
+  }
+
+  // One batched repair call for every scene the engine could not fully fix (instead of one call per scene).
+  if (pendingRepairs.length && !signal.aborted) {
+    const batch = pendingRepairs.slice(0, MAX_BATCH_REPAIRS);
+    emit({ type: 'status', stage: 'repairing', message: `Refining ${batch.length} scene${batch.length > 1 ? 's' : ''}...` });
+    try {
+      const text = await streamModelText({
+        cfg: { provider, model, tier: 'quick', customEndpoint },
+        prompt: buildBatchRepairPrompt({
+          scenes: batch.map((p) => ({ index: p.index, scene: verifiedScenes[p.index], errors: p.errors })),
+          lang: lessonLang,
+        }),
+        signal,
+      });
+      const repairedObjs = extractJsonLinesFromBuffer({ seen: 0 }, text).filter(
+        (o) => typeof o.say === 'string' && Number.isInteger(o.index)
+      );
+      for (const repObj of repairedObjs) {
+        const job = batch.find((p) => p.index === repObj.index);
+        if (!job) continue;
+        const rechecked = repairSceneWithEngine({
+          rawScene: repObj,
+          isFirst: job.isFirst,
+          knownBefore: job.knownBefore,
+          priorDraws: job.priorBefore,
+        });
+        if (rechecked.scene.draw.length >= job.drawCount) {
+          rechecked.summary.repairedByModel = true;
+          verifiedScenes[job.index] = rechecked.scene;
+          totalRepairedByModel++;
+          emit({ type: 'scene_update', index: job.index, scene: rechecked.scene, repair: rechecked.summary });
+        }
+      }
+    } catch {
+      // keep the engine-repaired scenes
+    }
   }
 
   // Video first: the study pack (notes, formulas, flashcards, quiz) is generated on demand via /api/study-pack.
