@@ -1,4 +1,6 @@
 import React, { useState } from 'react';
+import { motion } from 'motion/react';
+import { EASE_OUT } from '../lib/motionKit';
 import { Check, Copy, Printer, X } from 'lucide-react';
 import type { SavedLesson } from '../types/whiteboard';
 
@@ -43,13 +45,22 @@ export const StudyGuidePrintModal: React.FC<StudyGuidePrintModalProps> = ({ less
   };
 
   return (
-    <div
+    <motion.div
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      transition={{ duration: 0.2 }}
       className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto"
       role="dialog"
       aria-modal="true"
       aria-label="Printable Study Guide"
     >
-      <div className="w-full max-w-4xl rounded-xl border border-[var(--rule)] bg-white text-[#18181B] shadow-xl overflow-hidden my-auto max-h-[90vh] flex flex-col">
+      <motion.div
+        initial={{ opacity: 0, y: 24, scale: 0.97 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        exit={{ opacity: 0, y: 16, scale: 0.98 }}
+        transition={{ duration: 0.3, ease: EASE_OUT }}
+        className="w-full max-w-4xl rounded-xl border border-[var(--rule)] bg-white text-[#18181B] shadow-xl overflow-hidden my-auto max-h-[90vh] flex flex-col">
         <div className="no-print flex items-center justify-between gap-4 px-6 py-4 border-b border-zinc-200 bg-[#F7F5EF]">
           <div>
             <h2 className="font-display text-lg font-bold">Printable Study Guide</h2>
@@ -160,7 +171,7 @@ export const StudyGuidePrintModal: React.FC<StudyGuidePrintModalProps> = ({ less
             </section>
           )}
         </div>
-      </div>
-    </div>
+      </motion.div>
+    </motion.div>
   );
 };

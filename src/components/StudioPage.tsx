@@ -1,4 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
+import { EASE_OUT, SPRING_SNAPPY } from '../lib/motionKit';
 import {
   ArrowLeft,
   ArrowRight,
@@ -915,8 +917,14 @@ export const StudioPage: React.FC<StudioPageProps> = ({
         )}
       </form>
 
+      <AnimatePresence initial={false}>
       {errorBanner && (
-        <div
+        <motion.div
+          initial={{ opacity: 0, y: -8, height: 0 }}
+          animate={{ opacity: 1, y: 0, height: 'auto' }}
+          exit={{ opacity: 0, y: -8, height: 0 }}
+          transition={{ duration: 0.28, ease: EASE_OUT }}
+          style={{ overflow: 'hidden' }}
           role="alert"
           className="rounded-xl border border-red-300 dark:border-red-900 bg-red-50/70 dark:bg-red-950/30 px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs text-red-800 dark:text-red-300"
         >
@@ -928,8 +936,9 @@ export const StudioPage: React.FC<StudioPageProps> = ({
           >
             Play an offline curated lesson
           </button>
-        </div>
+        </motion.div>
       )}
+      </AnimatePresence>
 
       {/* Two-Zone Sandbox Layout: Left Whiteboard (65%) + Right Study Companion (35%) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
@@ -1132,18 +1141,30 @@ export const StudioPage: React.FC<StudioPageProps> = ({
                 key={tab.id}
                 type="button"
                 onClick={() => setCompanionTab(tab.id)}
-                className={`py-2 px-2 rounded-md text-xs font-semibold whitespace-nowrap cursor-pointer transition-colors ${
-                  companionTab === tab.id
-                    ? 'bg-[var(--surface)] text-[var(--ink)] shadow-xs'
-                    : 'text-[var(--ink-muted)] hover:text-[var(--ink)]'
+                className={`relative py-2 px-2 rounded-md text-xs font-semibold whitespace-nowrap cursor-pointer transition-colors ${
+                  companionTab === tab.id ? 'text-[var(--ink)]' : 'text-[var(--ink-muted)] hover:text-[var(--ink)]'
                 }`}
               >
-                {tab.label}
+                {companionTab === tab.id && (
+                  <motion.span
+                    layoutId="companion-tab"
+                    className="absolute inset-0 rounded-md bg-[var(--surface)] shadow-xs"
+                    transition={SPRING_SNAPPY}
+                  />
+                )}
+                <span className="relative">{tab.label}</span>
               </button>
             ))}
           </div>
 
           <div className="p-5 max-h-[640px] overflow-y-auto space-y-5">
+            <motion.div
+              key={companionTab}
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.25, ease: EASE_OUT }}
+              className="space-y-5"
+            >
             {!activeLesson || activeLesson.scenes.length === 0 ? (
               <div className="py-10 text-center space-y-2">
                 <BookOpen className="w-6 h-6 text-[var(--ink-muted)] mx-auto" />
@@ -1563,13 +1584,16 @@ export const StudioPage: React.FC<StudioPageProps> = ({
                 )}
               </div>
             )}
+            </motion.div>
           </div>
         </aside>
       </div>
 
-      {showPrintGuide && activeLesson && (
-        <StudyGuidePrintModal lesson={activeLesson} onClose={() => setShowPrintGuide(false)} />
-      )}
+      <AnimatePresence>
+        {showPrintGuide && activeLesson && (
+          <StudyGuidePrintModal key="print-guide" lesson={activeLesson} onClose={() => setShowPrintGuide(false)} />
+        )}
+      </AnimatePresence>
     </div>
   );
 };
