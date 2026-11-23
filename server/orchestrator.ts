@@ -687,7 +687,11 @@ export async function orchestrateLessonGeneration(params: {
   let lessonTitle = topic.slice(0, 72);
   let lessonLang = lang || 'en';
 
+  // One call per lesson by default: the plan comes back as the first line of the lesson stream.
+  // WT_SEPARATE_PLAN=1 restores the old two-call flow (plan first, then scenes).
+  const separatePlan = process.env.WT_SEPARATE_PLAN === '1';
   try {
+    if (!separatePlan) throw new Error('inline plan');
     const planText = await streamModelText({
       cfg: { provider, model, tier: 'quick', customEndpoint },
       prompt: buildServerPlanPrompt({ topic, gradeLevel, lang, attachmentNote, routing }),
@@ -709,7 +713,7 @@ export async function orchestrateLessonGeneration(params: {
     }
   } catch (err) {
     if (signal.aborted) return;
-    console.warn('Plan step fallback:', err instanceof Error ? err.message : err);
+    if (separatePlan) console.warn('Plan step fallback:', err instanceof Error ? err.message : err);
   }
 
   if (signal.aborted) return;
@@ -738,6 +742,17 @@ export async function orchestrateLessonGeneration(params: {
     queue = queue.then(async () => {
       if (signal.aborted) return;
 
+      if (obj.plan && typeof obj.plan === 'object' && !obj.say) {
+        const parsed = obj.plan as Record<string, unknown>;
+        if (Array.isArray(parsed.beats) && parsed.beats.length >= 3) {
+          plan = parsed;
+          if (typeof parsed.title === 'string' && parsed.title.trim()) lessonTitle = parsed.title.slice(0, 80);
+          if (typeof parsed.lang === 'string' && parsed.lang.trim()) lessonLang = parsed.lang;
+          emit({ type: 'meta', title: lessonTitle, lang: lessonLang });
+          emit({ type: 'plan', plan });
+        }
+        return;
+      }
       if (typeof obj.title === 'string' && !obj.say) {
         lessonTitle = obj.title.slice(0, 80);
         if (typeof obj.lang === 'string' && obj.lang.trim()) lessonLang = obj.lang;
@@ -790,6 +805,7 @@ export async function orchestrateLessonGeneration(params: {
     prompt: buildServerLessonPrompt({
       topic,
       plan,
+      inlinePlan: !plan,
       gradeLevel,
       lang: lessonLang,
       attachmentNote,

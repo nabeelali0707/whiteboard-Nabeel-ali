@@ -276,6 +276,8 @@ TOPIC: ${params.topic}`;
 export function buildServerLessonPrompt(params: {
   topic: string;
   plan: Record<string, unknown> | null;
+  /** No separate plan call: ask for the plan as the first output line, then the scenes. */
+  inlinePlan?: boolean;
   gradeLevel: string;
   lang: string;
   attachmentNote?: string;
@@ -304,6 +306,12 @@ export function buildServerLessonPrompt(params: {
 
   if (params.attachmentNote) {
     prompt += `\nATTACHED REFERENCE: Teach directly from the provided ${params.attachmentNote}. Extract its key diagram, equations, or structure onto the whiteboard faithfully.`;
+  }
+
+  if (!params.plan && params.inlinePlan) {
+    prompt += `\n\nOUTPUT ORDER: FIRST line is the plan, then the title line, then one scene line per beat.\n
+Plan line: {"plan":{"title":"short title","lang":"${params.lang}","goal":"1-sentence learning goal","beats":["beat 1","beat 2"],"terms":["term"],"stage":"one persistent worked system kept across scenes"}}\n
+Plan rules: 6 to 8 beats (hook first, build the mechanism in the middle, summarize at the end), each beat <= 14 words, each term <= 3 words. Then emit exactly one scene per beat with "beat":N.`;
   }
 
   if (params.plan) {
