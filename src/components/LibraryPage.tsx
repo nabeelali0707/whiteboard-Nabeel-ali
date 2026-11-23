@@ -167,7 +167,7 @@ export const LibraryPage: React.FC<LibraryPageProps> = ({
           )}
         </motion.div>
       ) : (
-        <div className="divide-y divide-[var(--rule)] rounded-xl panel-hard bg-[var(--surface)] overflow-hidden">
+        <div className="relative divide-y divide-[var(--rule)] rounded-xl panel-hard bg-[var(--surface)] overflow-hidden">
           <AnimatePresence initial={true} mode="popLayout">
           {filtered.map((lesson, i) => (
             <motion.div

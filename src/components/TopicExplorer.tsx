@@ -150,7 +150,7 @@ export const TopicExplorer: React.FC<TopicExplorerProps> = ({
           )}
         </motion.div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+        <div className="relative grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
           <AnimatePresence mode="popLayout" initial={true}>
           {filtered.map((topic, i) => {
             const saved = savedLessons.find((l) => l.id === topic.slug || l.title === topic.title);
