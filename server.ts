@@ -16,7 +16,9 @@ import {
   OPTIONAL_ENV_PROVIDERS,
   generateStudyPackServer,
   getGeminiClient,
+  isQuotaError,
   orchestrateLessonGeneration,
+  quotaRetryDelaySeconds,
   regenerateSceneVariation,
   streamModelText,
   type MultimodalAttachment,
@@ -113,6 +115,20 @@ app.get('/api/config', async (_req, res) => {
 });
 
 // Full backend orchestrated NDJSON lesson stream: plan -> scene verification/repair -> study pack -> disk cache
+/** Raw provider errors are JSON blobs; turn the common ones into one readable sentence. */
+function friendlyModelError(err: unknown): string {
+  const raw = err instanceof Error ? err.message : 'Lesson orchestration failed.';
+  if (isQuotaError(err)) {
+    const wait = quotaRetryDelaySeconds(err);
+    const daily = /PerDay/i.test(raw);
+    return daily
+      ? 'The free Gemini quota for today is used up for this model. Try the other model in the model picker, use a saved or curated lesson, or come back after the daily reset.'
+      : `Gemini is rate limiting requests. ${wait ? `Try again in about ${Math.ceil(wait)} seconds.` : 'Try again in a minute.'}`;
+  }
+  if (/503|UNAVAILABLE|high demand/i.test(raw)) return 'The model is overloaded right now. Please try again in a moment.';
+  return raw.length > 300 ? `${raw.slice(0, 300)}…` : raw;
+}
+
 app.post('/api/generate-lesson', async (req, res) => {
   const {
     topic,
@@ -202,7 +218,7 @@ app.post('/api/generate-lesson', async (req, res) => {
     if (!controller.signal.aborted) {
       emit({
         type: 'error',
-        message: err instanceof Error ? err.message : 'Lesson orchestration failed.',
+        message: friendlyModelError(err),
       });
     }
   } finally {

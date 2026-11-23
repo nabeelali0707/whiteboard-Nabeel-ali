@@ -125,7 +125,7 @@ const Figures=(()=>{
       lines.forEach((ln,i)=>{
         const y=50-(lines.length-1)*10+i*20;
         const hi=e.hl===i;
-        ps.push(text(ln,[50,y],hi?'orange':'ink',Math.min(11,Math.max(7,92/Math.max(ln.length*.62,1)))));
+        ps.push(text(ln,[50,y],hi?'orange':'ink',Math.max(3,Math.min(11,74/Math.max(ln.length*.64,1)))));
       });
       return ps;
     }
