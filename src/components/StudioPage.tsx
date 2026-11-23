@@ -177,6 +177,10 @@ export const StudioPage: React.FC<StudioPageProps> = ({
       sections?: { notes?: boolean; formulas?: boolean; flashcards?: boolean; quiz?: boolean }
     ) => {
       if (!lesson.scenes.length) return;
+      // One call builds every section, and a finished pack is reused: opening another tab costs nothing.
+      const have = lesson.studyPack;
+      if (have && have.takeaways?.length && have.flashcards?.length && have.practiceQuiz?.length) return;
+      sections = { notes: true, formulas: true, flashcards: true, quiz: true };
       setStudyPackLoading(true);
       try {
         const r = await fetch('/api/study-pack', {

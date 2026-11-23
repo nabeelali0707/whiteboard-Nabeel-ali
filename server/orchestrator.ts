@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
 import {
   buildLessonCacheKey,
@@ -456,7 +457,7 @@ export interface StudyPackSections {
   quiz?: boolean;
 }
 
-export async function generateStudyPackServer(params: {
+async function generateStudyPackUncached(params: {
   title: string;
   topic: string;
   scenes: Array<{ say?: string }>;
@@ -476,10 +477,12 @@ export async function generateStudyPackServer(params: {
   };
 
   const allowedModel = resolveGeminiModel(params.model);
+  // Trimmed transcript: study materials only need the gist, and every token counts against the free tier.
   const narrationSummary = params.scenes
     .slice(0, 18)
-    .map((s, idx) => `Scene ${idx + 1}: ${String(s?.say || '')}`)
-    .join('\n');
+    .map((s, idx) => `Scene ${idx + 1}: ${String(s?.say || '').slice(0, 160)}`)
+    .join('\n')
+    .slice(0, 2200);
 
   const prompt = `Create targeted study materials for a student (${params.gradeLevel || 'high_school'} level) from this whiteboard lesson. Only include items requested below—leave unrequested arrays empty [].
 Lesson Title: ${String(params.title || params.topic || 'Lesson')}
@@ -503,6 +506,7 @@ Sections requested:
           thinkingLevel: allowedModel === 'gemini-3.1-flash-lite' ? ThinkingLevel.MINIMAL : ThinkingLevel.LOW,
         },
         responseMimeType: 'application/json',
+        maxOutputTokens: 2500,
         responseSchema: {
           type: Type.OBJECT,
           properties: {
@@ -561,6 +565,42 @@ Sections requested:
   );
 
   return JSON.parse((response.text || '{}').trim()) as Record<string, unknown>;
+}
+
+type StudyPackParams = Parameters<typeof generateStudyPackUncached>[0];
+const studyPackDone = new Map<string, Record<string, unknown>>();
+const studyPackInFlight = new Map<string, Promise<Record<string, unknown> | null>>();
+
+/** Same lesson + sections + model never calls the model twice (finished packs are remembered, running ones are shared). */
+export function generateStudyPackServer(params: StudyPackParams): Promise<Record<string, unknown> | null> {
+  const key = crypto
+    .createHash('sha256')
+    .update(
+      JSON.stringify([
+        params.title,
+        params.topic,
+        params.gradeLevel,
+        params.model,
+        params.sections,
+        params.scenes.slice(0, 18).map((s) => s?.say || ''),
+      ])
+    )
+    .digest('hex');
+  const done = studyPackDone.get(key);
+  if (done) return Promise.resolve(done);
+  const running = studyPackInFlight.get(key);
+  if (running) return running;
+  const p = generateStudyPackUncached(params)
+    .then((pack) => {
+      if (pack) {
+        studyPackDone.set(key, pack);
+        if (studyPackDone.size > 50) studyPackDone.delete(studyPackDone.keys().next().value as string);
+      }
+      return pack;
+    })
+    .finally(() => studyPackInFlight.delete(key));
+  studyPackInFlight.set(key, p);
+  return p;
 }
 
 export type OrchestratorEvent =
