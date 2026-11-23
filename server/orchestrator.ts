@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { geminiLimiter } from './limiter.ts';
 import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
 import {
   buildLessonCacheKey,
@@ -417,19 +418,26 @@ export async function streamModelText(params: {
             : ThinkingLevel.MEDIUM;
     return withRetry(
       async () => {
+        await geminiLimiter.acquire(); // queue instead of hitting the free-tier per-minute limit
+        const startedAt = Date.now();
         const stream = await ai.models.generateContentStream({
           model: modelId,
           contents: buildGeminiContents(prompt, attachment),
           config: { thinkingConfig: { thinkingLevel } },
         });
         let full = '';
+        let cachedTokens: number | undefined;
         for await (const chunk of stream) {
           if (signal.aborted) break;
+          cachedTokens = chunk.usageMetadata?.cachedContentTokenCount ?? cachedTokens;
           const text = chunk.text || '';
           if (!text) continue;
           full += text;
           onText?.(full);
         }
+        console.log(
+          `[gemini] ${JSON.stringify({ model: modelId, tier: cfg.tier, promptChars: prompt.length, outputChars: full.length, ms: Date.now() - startedAt, cachedTokens })}`
+        );
         return full;
       },
       signal,
@@ -497,8 +505,9 @@ Sections requested:
 3. flashcards: ${sec.flashcards ? '4 to 6 Active-Recall Flashcards (front, back, beatRef).' : 'Return [] (not needed here).'}
 4. practiceQuiz: ${sec.quiz ? '3 to 4 Multiple-Choice Mastery Quiz questions with 4 options each, 0-based correctIndex, and concise explanation.' : 'Return [] (not needed here).'}`;
 
-  const response = await withRetry(() =>
-    ai.models.generateContent({
+  const response = await withRetry(async () => {
+    await geminiLimiter.acquire();
+    return ai.models.generateContent({
       model: allowedModel,
       contents: prompt,
       config: {
@@ -561,8 +570,8 @@ Sections requested:
           required: ['takeaways', 'formulas', 'flashcards', 'practiceQuiz'],
         },
       },
-    })
-  );
+    });
+  });
 
   return JSON.parse((response.text || '{}').trim()) as Record<string, unknown>;
 }
@@ -644,7 +653,33 @@ function occupiedCellsOf(draws: SceneElement[]): string[] {
   return [...cells];
 }
 
-export async function orchestrateLessonGeneration(params: {
+const lessonInFlight = new Map<string, Promise<void>>();
+
+/** A second request for the same lesson (double click, second tab) waits for the first and then reads the cache. */
+export async function orchestrateLessonGeneration(
+  params: Parameters<typeof orchestrateLessonGenerationInner>[0]
+): Promise<void> {
+  const key = buildLessonCacheKey({
+    topic: params.topic,
+    gradeLevel: params.gradeLevel,
+    lang: params.lang,
+    tier: params.tier,
+    subjectScope: params.subjectScope,
+  });
+  const shareable = !params.attachment && !params.bypassCache;
+  const running = shareable ? lessonInFlight.get(key) : undefined;
+  if (running) await running.catch(() => {});
+  if (params.signal.aborted) return;
+  const mine = orchestrateLessonGenerationInner(params);
+  if (!shareable) return mine;
+  const tracked = mine.catch(() => {}).finally(() => {
+    if (lessonInFlight.get(key) === tracked) lessonInFlight.delete(key);
+  });
+  lessonInFlight.set(key, tracked);
+  return mine;
+}
+
+async function orchestrateLessonGenerationInner(params: {
   topic: string;
   gradeLevel: string;
   lang: string;
