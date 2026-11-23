@@ -1,9 +1,51 @@
 import crypto from 'node:crypto';
+import fs from 'node:fs/promises';
+import path from 'node:path';
 
 // Every generated lesson is stored in Supabase (table: supabase/001_lesson_cache.sql) through its REST API.
 // Server-side only: SUPABASE_SERVICE_ROLE_KEY bypasses RLS and must never reach the browser.
 // Unconfigured or unreachable Supabase just means "not cached"; generation never fails because of it.
 const TABLE = 'wt_lesson_cache';
+
+// Without Supabase, lessons are kept as JSON files (plus a small in-memory layer) so a repeated topic costs zero model calls.
+const localDir = () => process.env.WT_CACHE_DIR || path.resolve(process.cwd(), '.cache', 'lessons');
+const memory = new Map<string, CachedLessonRecord>();
+const MEMORY_MAX = 100;
+const localFile = (key: string) => path.join(localDir(), `${key.replace(/[^a-z0-9_-]/gi, '')}.json`);
+
+function remember(key: string, rec: CachedLessonRecord) {
+  memory.delete(key);
+  memory.set(key, rec);
+  if (memory.size > MEMORY_MAX) memory.delete(memory.keys().next().value as string);
+}
+
+async function getLocal(key: string): Promise<CachedLessonRecord | null> {
+  let rec = memory.get(key) || null;
+  if (!rec) {
+    try {
+      rec = JSON.parse(await fs.readFile(localFile(key), 'utf8')) as CachedLessonRecord;
+    } catch {
+      return null;
+    }
+  }
+  if (!rec || !Array.isArray(rec.scenes) || !rec.scenes.length) return null;
+  rec = { ...rec, hits: (rec.hits || 0) + 1, lastAccessedAt: Date.now() };
+  remember(key, rec);
+  void fs.writeFile(localFile(key), JSON.stringify(rec)).catch(() => {});
+  return rec;
+}
+
+async function setLocal(key: string, record: Omit<CachedLessonRecord, 'key' | 'createdAt' | 'lastAccessedAt' | 'hits'>) {
+  const now = Date.now();
+  const rec: CachedLessonRecord = { ...record, key, createdAt: now, lastAccessedAt: now, hits: 0 };
+  remember(key, rec);
+  try {
+    await fs.mkdir(localDir(), { recursive: true });
+    await fs.writeFile(localFile(key), JSON.stringify(rec));
+  } catch (err) {
+    console.warn('[lesson-cache] local write failed:', (err as Error).message);
+  }
+}
 
 export interface CachedLessonRecord {
   key: string;
@@ -100,6 +142,7 @@ export function buildLessonCacheKey(params: {
 }
 
 export async function getCachedLesson(key: string): Promise<CachedLessonRecord | null> {
+  if (!config()) return getLocal(key);
   const res = await rest(`${TABLE}?key=eq.${encodeURIComponent(key)}&select=*&limit=1`);
   if (!res) return null;
   const [row] = (await res.json()) as Row[];
@@ -132,6 +175,7 @@ export async function setCachedLesson(
   record: Omit<CachedLessonRecord, 'key' | 'createdAt' | 'lastAccessedAt' | 'hits'>
 ): Promise<void> {
   if (!record.scenes.length) return;
+  if (!config()) return setLocal(key, record);
   const now = new Date().toISOString();
   await rest(`${TABLE}?on_conflict=key`, {
     method: 'POST',
@@ -154,7 +198,23 @@ export async function setCachedLesson(
 }
 
 export async function getCacheStats(): Promise<{ count: number; totalHits: number; cacheFile: string }> {
-  const store = config() ? `supabase:${TABLE}` : 'disabled (set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY)';
+  if (!config()) {
+    try {
+      const names = (await fs.readdir(localDir())).filter((n) => n.endsWith('.json'));
+      let totalHits = 0;
+      for (const n of names) {
+        try {
+          totalHits += (JSON.parse(await fs.readFile(path.join(localDir(), n), 'utf8')) as CachedLessonRecord).hits || 0;
+        } catch {
+          // skip unreadable file
+        }
+      }
+      return { count: names.length, totalHits, cacheFile: `local:${localDir()}` };
+    } catch {
+      return { count: 0, totalHits: 0, cacheFile: `local:${localDir()}` };
+    }
+  }
+  const store = `supabase:${TABLE}`;
   // ponytail: sums hits client-side; fine for thousands of lessons, use a SQL view past that
   const res = await rest(`${TABLE}?select=hits`);
   if (!res) return { count: 0, totalHits: 0, cacheFile: store };
@@ -163,6 +223,16 @@ export async function getCacheStats(): Promise<{ count: number; totalHits: numbe
 }
 
 export async function clearLessonCache(): Promise<{ cleared: number }> {
+  if (!config()) {
+    memory.clear();
+    try {
+      const names = (await fs.readdir(localDir())).filter((n) => n.endsWith('.json'));
+      await Promise.all(names.map((n) => fs.unlink(path.join(localDir(), n)).catch(() => {})));
+      return { cleared: names.length };
+    } catch {
+      return { cleared: 0 };
+    }
+  }
   const res = await rest(`${TABLE}?key=not.is.null`, { method: 'DELETE', headers: { Prefer: 'return=representation' } });
   return { cleared: res ? ((await res.json()) as unknown[]).length : 0 };
 }

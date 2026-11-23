@@ -38,3 +38,22 @@ test('a saved lesson comes back for the same topic (fake Supabase REST)', async 
   assert.equal(again?.title, 'Sky');
   assert.deepEqual(again?.scenes, [{ say: 'hi' }]);
 });
+
+test('without Supabase a lesson is cached on disk', async () => {
+  delete process.env.SUPABASE_URL;
+  delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const os = await import('node:os');
+  const fsp = await import('node:fs/promises');
+  const pathMod = await import('node:path');
+  process.env.WT_CACHE_DIR = await fsp.mkdtemp(pathMod.join(os.tmpdir(), 'wt-cache-'));
+  const key = buildLessonCacheKey({ topic: 'local cache topic', gradeLevel: 'high_school', lang: 'en' });
+  assert.equal(await getCachedLesson(key), null);
+  await setCachedLesson(key, {
+    topic: 'local cache topic', title: 'Local', gradeLevel: 'high_school', lang: 'en', tier: 't',
+    plan: null, scenes: [{ say: 'hi' }], studyPack: null,
+  });
+  const hit = await getCachedLesson(key);
+  assert.equal(hit?.title, 'Local');
+  assert.equal(hit?.hits, 1);
+  await fsp.rm(process.env.WT_CACHE_DIR, { recursive: true, force: true });
+});
