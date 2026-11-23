@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
+import { AnimatePresence, MotionConfig, motion } from 'motion/react';
+import { pageVariants } from './lib/motionKit';
 import type { AppSettings, GradeLevel, LessonPlan, SavedLesson, ServerConfigResponse, WhiteboardScene } from './types/whiteboard';
 import {
   applyThemeToDom,
@@ -141,10 +143,13 @@ export default function App() {
   }, []);
 
   return (
+    <MotionConfig reducedMotion="user">
     <div className="min-h-screen flex flex-col bg-[var(--paper)] text-[var(--ink)]">
       <TopBar currentRoute={route} onNavigate={setRoute} />
 
       <main className="flex-1">
+        <AnimatePresence mode="wait" initial={false}>
+          <motion.div key={route} variants={pageVariants} initial="initial" animate="animate" exit="exit">
         {route === 'landing' && (
           <LandingPage
             onLaunchQuestion={handleLaunchQuestion}
@@ -203,7 +208,10 @@ export default function App() {
             onClearLibrary={handleClearLibrary}
           />
         )}
+          </motion.div>
+        </AnimatePresence>
       </main>
     </div>
+    </MotionConfig>
   );
 }
