@@ -328,6 +328,7 @@ export const StudioPage: React.FC<StudioPageProps> = ({
             };
             onUpdateActiveLesson(currentLesson);
           } else if (type === 'cache_hit') {
+            setStatusMessage('Found a saved lesson for this topic. Loading it instantly...');
             currentLesson = {
               ...currentLesson,
               title: typeof ev.title === 'string' ? ev.title : currentLesson.title,
@@ -725,7 +726,7 @@ export const StudioPage: React.FC<StudioPageProps> = ({
           e.preventDefault();
           handleAttachFile(e.dataTransfer.files?.[0]);
         }}
-        className="rounded-xl border border-[var(--rule)] bg-[var(--surface)] p-4 space-y-3"
+        className="rounded-xl panel-hard bg-[var(--surface)] p-4 space-y-3"
       >
         <div className="flex flex-col lg:flex-row items-stretch lg:items-center gap-3">
           <div className="flex flex-1 min-w-0 items-center gap-2">
@@ -755,7 +756,7 @@ export const StudioPage: React.FC<StudioPageProps> = ({
               aria-label="Attach image, PDF, or notes"
               className={`shrink-0 p-2.5 rounded-lg border transition-colors cursor-pointer ${
                 attachment
-                  ? 'border-[var(--cobalt)] bg-blue-50/50 dark:bg-blue-950/30 text-[var(--cobalt)]'
+                  ? 'border-[var(--cobalt)] bg-[var(--lime)]/35 text-[var(--cobalt)]'
                   : 'border-[var(--rule)] bg-[var(--paper)] text-[var(--ink-muted)] hover:text-[var(--ink)]'
               }`}
             >
@@ -884,7 +885,7 @@ export const StudioPage: React.FC<StudioPageProps> = ({
               <button
                 type="submit"
                 disabled={!question.trim()}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-[#D97724] hover:bg-[#B85F18] disabled:opacity-45 px-4 py-2 text-xs font-semibold text-white whitespace-nowrap shrink-0 cursor-pointer"
+                className="inline-flex items-center gap-1.5 rounded-lg btn-hard btn-lime disabled:opacity-45 px-4 py-2 text-xs font-semibold  whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <Sparkles className="w-3.5 h-3.5" />
                 <span>Create Lesson</span>
@@ -954,7 +955,7 @@ export const StudioPage: React.FC<StudioPageProps> = ({
 
           {/* Quick Curated Switcher when Board is Empty */}
           {(!activeLesson || activeLesson.scenes.length === 0) && !generating && (
-            <div className="rounded-xl border border-[var(--rule)] bg-[var(--surface)] p-5 space-y-3">
+            <div className="rounded-xl panel-hard bg-[var(--surface)] p-5 space-y-3">
               <p className="text-xs font-semibold text-[var(--ink-muted)]">
                 Or open an instant curated lesson with zero latency
               </p>
@@ -998,7 +999,7 @@ export const StudioPage: React.FC<StudioPageProps> = ({
 
           {/* Mid-Lesson Scene Variations, Follow-up Question & Export Bar */}
           {activeLesson && activeLesson.scenes.length > 0 && (
-            <div className="rounded-xl border border-[var(--rule)] bg-[var(--surface)] p-4 space-y-3">
+            <div className="rounded-xl panel-hard bg-[var(--surface)] p-4 space-y-3">
               {/* Per-Scene Variation Depth Regeneration */}
               <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[var(--rule)]">
                 <div className="flex flex-wrap items-center gap-1.5">
@@ -1018,7 +1019,7 @@ export const StudioPage: React.FC<StudioPageProps> = ({
                       type="button"
                       disabled={Boolean(regenMode) || generating}
                       onClick={() => handleRegenerateScene(item.mode)}
-                      className="rounded-md border border-[var(--rule)] bg-[var(--paper)] hover:border-[#D97724] px-2.5 py-1 text-xs font-medium text-[var(--ink)] cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                      className="rounded-md border border-[var(--rule)] bg-[var(--paper)] hover:border-[var(--cobalt)] px-2.5 py-1 text-xs font-medium text-[var(--ink)] cursor-pointer disabled:opacity-50 whitespace-nowrap"
                     >
                       {regenMode === item.mode ? 'Updating...' : item.label}
                     </button>
@@ -1059,7 +1060,7 @@ export const StudioPage: React.FC<StudioPageProps> = ({
                   </button>
                 ))}
                 {focusedElement && (
-                  <span className="inline-flex items-center gap-1 rounded-md bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800 px-2 py-1 text-xs font-medium text-[var(--cobalt)]">
+                  <span className="inline-flex items-center gap-1 rounded-md bg-[var(--lime)]/35 border-2 border-[var(--edge)] px-2 py-1 text-xs font-medium text-[var(--cobalt)]">
                     <span>About: {focusedElement.label}</span>
                     <button
                       type="button"
@@ -1106,7 +1107,7 @@ export const StudioPage: React.FC<StudioPageProps> = ({
                 <button
                   type="submit"
                   disabled={!followUpText.trim() || followUpBusy}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#D97724] hover:bg-[#B85F18] disabled:opacity-45 px-3.5 py-2 text-xs font-semibold text-white whitespace-nowrap shrink-0 cursor-pointer"
+                  className="inline-flex items-center gap-1.5 rounded-lg btn-hard btn-lime disabled:opacity-45 px-3.5 py-2 text-xs font-semibold  whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   <Send className="w-3.5 h-3.5" />
                   <span>{followUpBusy ? 'Thinking...' : 'Ask'}</span>
@@ -1117,7 +1118,7 @@ export const StudioPage: React.FC<StudioPageProps> = ({
         </div>
 
         {/* Right Study Companion Deck */}
-        <aside className="lg:col-span-4 rounded-xl border border-[var(--rule)] bg-[var(--surface)] overflow-hidden flex flex-col">
+        <aside className="lg:col-span-4 rounded-xl panel-hard bg-[var(--surface)] overflow-hidden flex flex-col">
           <div className="p-2 border-b border-[var(--rule)] bg-[var(--surface-muted)] grid grid-cols-4 gap-1">
             {(
               [
@@ -1187,7 +1188,7 @@ export const StudioPage: React.FC<StudioPageProps> = ({
                       onClick={() =>
                         fetchStudyPack(activeLesson, { notes: true, formulas: false, flashcards: false, quiz: false })
                       }
-                      className="rounded-md bg-[#1D4ED8] hover:bg-blue-700 px-3 py-1.5 text-xs font-semibold text-white whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
+                      className="btn-hard btn-lime rounded-full px-3 py-1.5 text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
                     >
                       {studyPackLoading ? 'Building...' : 'Build Notes'}
                     </button>
@@ -1235,7 +1236,7 @@ export const StudioPage: React.FC<StudioPageProps> = ({
                           onClick={() => setActiveSceneIndex(idx)}
                           className={`w-full text-left rounded-lg border p-3 transition-colors cursor-pointer flex gap-3 ${
                             active
-                              ? 'border-[var(--cobalt)] bg-blue-50/40 dark:bg-blue-950/20'
+                              ? 'border-[var(--cobalt)] bg-[var(--lime)]/35'
                               : 'border-[var(--rule)] bg-[var(--paper)] hover:border-[var(--cobalt)]'
                           }`}
                         >
@@ -1268,7 +1269,7 @@ export const StudioPage: React.FC<StudioPageProps> = ({
                       onClick={() =>
                         fetchStudyPack(activeLesson, { notes: true, formulas: true, flashcards: false, quiz: false })
                       }
-                      className="rounded-lg bg-[#1D4ED8] hover:bg-blue-700 px-3.5 py-2 text-xs font-semibold text-white cursor-pointer"
+                      className="btn-hard btn-lime rounded-full px-3.5 py-2 text-xs font-bold cursor-pointer"
                     >
                       Generate Formulas &amp; Notes
                     </button>
@@ -1302,7 +1303,7 @@ export const StudioPage: React.FC<StudioPageProps> = ({
                           onClick={() =>
                             fetchStudyPack(activeLesson, { notes: false, formulas: true, flashcards: false, quiz: false })
                           }
-                          className="rounded-md bg-[#1D4ED8] px-3 py-1.5 text-xs font-semibold text-white cursor-pointer"
+                          className="btn-hard btn-lime rounded-full px-3 py-1.5 text-xs font-bold cursor-pointer"
                         >
                           Extract Formulas
                         </button>
@@ -1340,7 +1341,7 @@ export const StudioPage: React.FC<StudioPageProps> = ({
                         fetchStudyPack(activeLesson, { notes: false, formulas: false, flashcards: true, quiz: false })
                       }
                       disabled={studyPackLoading}
-                      className="rounded-lg bg-[#1D4ED8] px-3.5 py-2 text-xs font-semibold text-white cursor-pointer disabled:opacity-50"
+                      className="btn-hard btn-lime rounded-full px-3.5 py-2 text-xs font-bold cursor-pointer disabled:opacity-50"
                     >
                       {studyPackLoading ? 'Generating...' : 'Generate Flashcards'}
                     </button>
@@ -1397,7 +1398,7 @@ export const StudioPage: React.FC<StudioPageProps> = ({
                       <button
                         type="button"
                         onClick={() => handleFlashcardStatus('mastered')}
-                        className="rounded-lg bg-emerald-700 hover:bg-emerald-800 py-2 text-xs font-semibold text-white cursor-pointer"
+                        className="btn-hard btn-lime rounded-full py-2 text-xs font-bold cursor-pointer"
                       >
                         Got It (Mastered)
                       </button>
@@ -1440,7 +1441,7 @@ export const StudioPage: React.FC<StudioPageProps> = ({
                     <div className="flex items-center justify-between">
                       <h3 className="text-xs font-semibold text-[var(--ink-muted)]">Mastery Quiz</h3>
                       {typeof activeLesson.masteryScore === 'number' && (
-                        <span className="text-xs font-mono font-semibold text-emerald-700 dark:text-emerald-400 tabular-nums">
+                        <span className="text-xs font-mono font-semibold text-[var(--cobalt)] tabular-nums">
                           Best: {activeLesson.masteryScore}%
                         </span>
                       )}
@@ -1462,10 +1463,10 @@ export const StudioPage: React.FC<StudioPageProps> = ({
                               const isCorrect = q.correctIndex === oIdx;
                               let cls = 'border-[var(--rule)] bg-[var(--surface)] text-[var(--ink)]';
                               if (quizSubmitted) {
-                                if (isCorrect) cls = 'border-emerald-600 bg-emerald-50/70 dark:bg-emerald-950/30 text-emerald-900 dark:text-emerald-200';
+                                if (isCorrect) cls = 'border-[var(--edge)] bg-[var(--lime)] text-[#1D1915]';
                                 else if (isPicked) cls = 'border-red-500 bg-red-50/70 dark:bg-red-950/30 text-red-900 dark:text-red-200';
                               } else if (isPicked) {
-                                cls = 'border-[var(--cobalt)] bg-blue-50/50 dark:bg-blue-950/30';
+                                cls = 'border-[var(--cobalt)] bg-[var(--lime)]/35';
                               }
                               return (
                                 <button
@@ -1494,13 +1495,13 @@ export const StudioPage: React.FC<StudioPageProps> = ({
                         type="button"
                         disabled={Object.keys(quizAnswers).length < practiceQs.length}
                         onClick={handleSubmitPracticeQuiz}
-                        className="w-full rounded-lg bg-[#1D4ED8] hover:bg-blue-700 disabled:opacity-45 py-2 text-xs font-semibold text-white cursor-pointer"
+                        className="w-full btn-hard btn-lime rounded-full disabled:opacity-45 py-2 text-xs font-bold cursor-pointer"
                       >
                         Check Mastery Score
                       </button>
                     ) : (
-                      <div className="flex items-center justify-between rounded-lg border border-emerald-300 dark:border-emerald-800 bg-emerald-50/60 dark:bg-emerald-950/20 p-3">
-                        <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-800 dark:text-emerald-300">
+                      <div className="flex items-center justify-between rounded-lg border-2 border-[var(--edge)] bg-[var(--lime)]/35 p-3">
+                        <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--ink)]">
                           <CheckCircle2 className="w-4 h-4" />
                           <span>Score saved: {activeLesson.masteryScore}%</span>
                         </span>
@@ -1524,7 +1525,7 @@ export const StudioPage: React.FC<StudioPageProps> = ({
                       fetchStudyPack(activeLesson, { notes: false, formulas: false, flashcards: false, quiz: true })
                     }
                     disabled={studyPackLoading}
-                    className="w-full rounded-lg bg-[#1D4ED8] py-2 text-xs font-semibold text-white cursor-pointer disabled:opacity-50"
+                    className="w-full btn-hard btn-lime rounded-full py-2 text-xs font-bold cursor-pointer disabled:opacity-50"
                   >
                     {studyPackLoading ? 'Building Quiz...' : 'Generate Mastery Quiz'}
                   </button>

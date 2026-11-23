@@ -439,6 +439,35 @@ export const WhiteboardStage: React.FC<WhiteboardStageProps> = ({
     }
   };
 
+  // Keyboard shortcuts (studio stage only; the compact landing preview ignores keys)
+  const keyStateRef = useRef({ activeSceneIndex, playing, total: scenes.length });
+  keyStateRef.current = { activeSceneIndex, playing, total: scenes.length };
+  useEffect(() => {
+    if (compact) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
+      const t = e.target as HTMLElement | null;
+      if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+      const { activeSceneIndex: i, playing: on, total } = keyStateRef.current;
+      if (!total) return;
+      const k = e.key.toLowerCase();
+      if (k === ' ' || k === 'k') onPlayingChange(!on);
+      else if (k === 'arrowleft' || k === 'j') onSceneChange(Math.max(0, i - 1));
+      else if (k === 'arrowright' || k === 'l') onSceneChange(Math.min(total - 1, i + 1));
+      else if (k === 'f') toggleFullscreen();
+      else if (k === 'm') setMuted((m) => !m);
+      else if (k === 'c') setCaptionsOn((c) => !c);
+      else if (k === 'r' || k === 'home') {
+        onSceneChange(0);
+        onPlayingChange(true);
+      } else return;
+      // stops Space from also scrolling the page or re-clicking a focused button
+      e.preventDefault();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [compact, onPlayingChange, onSceneChange]);
+
   // Click-to-ask handler on SVG elements with data-id
   const handleBoardClick = (e: React.MouseEvent<SVGSVGElement>) => {
     if (!onElementPick) return;
@@ -498,18 +527,19 @@ export const WhiteboardStage: React.FC<WhiteboardStageProps> = ({
     <div
       ref={containerRef}
       id="player"
-      className={`rounded-xl border border-[var(--rule)] bg-[#18181B] text-[#F4F2EC] overflow-hidden shadow-sm ${
+      className={`panel-hard rounded-2xl bg-[var(--surface)] text-[var(--ink)] overflow-hidden flex flex-col [&:fullscreen]:rounded-none [&:fullscreen]:justify-center ${
         !playing ? 'paused' : ''
       }`}
     >
       {/* Top Bar inside Stage */}
-      <div className="flex items-center justify-between gap-4 px-4 py-2.5 border-b border-white/10 bg-[#141417]">
+      <div className="flex items-center justify-between gap-4 px-4 py-2.5 border-b-2 border-[var(--edge)] bg-[var(--surface)]">
         <div className="flex items-center gap-2 min-w-0">
-          <span className="text-sm font-medium tracking-tight truncate text-[#F4F2EC]">
+          <span className="inline-block w-2.5 h-2.5 rounded-full bg-[var(--lime)] border-2 border-[var(--edge)] shrink-0" aria-hidden="true" />
+          <span className="font-display text-sm font-bold tracking-tight truncate text-[var(--ink)]">
             {title || 'Whiteboard Stage'}
           </span>
           {scenes.length > 0 && (
-            <span className="text-xs font-mono tabular-nums text-zinc-400 shrink-0">
+            <span className="text-xs font-mono tabular-nums text-[var(--ink-muted)] shrink-0">
               · Scene {Math.max(1, activeSceneIndex + 1)} / {scenes.length}
             </span>
           )}
@@ -522,14 +552,14 @@ export const WhiteboardStage: React.FC<WhiteboardStageProps> = ({
                 onPlayingChange(false);
                 setCheckpointHidden((prev) => ({ ...prev, [activeSceneIndex]: false }));
               }}
-              className="inline-flex items-center gap-1 text-xs font-semibold text-amber-300 hover:text-amber-200 cursor-pointer"
+              className="inline-flex items-center gap-1 rounded-full bg-[var(--lime)] border-2 border-[var(--edge)] px-2.5 py-0.5 text-xs font-bold text-[#1D1915] cursor-pointer"
             >
               <HelpCircle className="w-3.5 h-3.5" />
               <span>Quick Check</span>
             </button>
           )}
           {focusedElement && (
-            <span className="text-xs text-blue-300 truncate max-w-[220px]">
+            <span className="text-xs font-semibold text-[var(--cobalt)] truncate max-w-[220px]">
               Inspecting: {focusedElement.label}
             </span>
           )}
@@ -538,7 +568,7 @@ export const WhiteboardStage: React.FC<WhiteboardStageProps> = ({
 
       {/* 16:9-ish 960x560 Crisp White Marker Canvas with subtle drafting grid */}
       <div
-        className="relative aspect-[960/560] w-full bg-white overflow-hidden select-none"
+        className="relative aspect-[960/560] w-full max-h-[calc(100vh-11rem)] mx-auto bg-white overflow-hidden select-none"
         style={{
           backgroundImage:
             'linear-gradient(to right, rgba(29,25,21,0.04) 1px, transparent 1px), linear-gradient(to bottom, rgba(29,25,21,0.04) 1px, transparent 1px)',
@@ -614,22 +644,22 @@ export const WhiteboardStage: React.FC<WhiteboardStageProps> = ({
         <div
           role="region"
           aria-label="Mid-lesson comprehension check"
-          className="border-t border-white/15 bg-[#1F2026] px-5 py-4 space-y-3 text-[#F4F2EC]"
+          className="border-t-2 border-[var(--edge)] bg-[var(--surface-muted)] px-5 py-4 space-y-3 text-[var(--ink)]"
         >
           <div className="flex items-start justify-between gap-3">
             <div className="space-y-1">
-              <div className="flex items-center gap-2 text-xs font-semibold text-amber-300">
+              <div className="flex items-center gap-2 text-xs font-bold text-[var(--ink)]">
                 <HelpCircle className="w-4 h-4 shrink-0" />
-                <span>Mid-Lesson Quick Check</span>
+                <span className="hl">Mid-Lesson Quick Check</span>
               </div>
-              <p className="font-display text-sm sm:text-base font-semibold text-white">
+              <p className="font-display text-sm sm:text-base font-semibold text-[var(--ink)]">
                 {activeCheckpoint.question}
               </p>
             </div>
             <button
               type="button"
               onClick={() => setCheckpointHidden((prev) => ({ ...prev, [activeSceneIndex]: true }))}
-              className="text-xs text-zinc-400 hover:text-white cursor-pointer shrink-0"
+              className="text-xs font-semibold text-[var(--ink-muted)] hover:text-[var(--ink)] cursor-pointer shrink-0"
             >
               Hide
             </button>
@@ -639,17 +669,17 @@ export const WhiteboardStage: React.FC<WhiteboardStageProps> = ({
             {activeCheckpoint.options.map((opt, idx) => {
               const isSelected = selectedOption === idx;
               const isCorrect = idx === activeCheckpoint.correctIndex;
-              let cardCls = 'border-white/15 bg-white/5 hover:border-blue-400/70 text-zinc-100';
+              let cardCls = 'border-[var(--edge)] bg-[var(--surface)] hover:bg-[var(--lime)]/40 text-[var(--ink)]';
               if (isOptionChecked) {
                 if (isCorrect) {
-                  cardCls = 'border-emerald-500 bg-emerald-950/60 text-emerald-100';
+                  cardCls = 'border-[var(--edge)] bg-[var(--lime)] text-[#1D1915]';
                 } else if (isSelected) {
-                  cardCls = 'border-red-400 bg-red-950/60 text-red-100';
+                  cardCls = 'border-red-600 bg-red-100 text-red-900 dark:bg-red-950/60 dark:text-red-100';
                 } else {
-                  cardCls = 'border-white/10 bg-white/5 text-zinc-400';
+                  cardCls = 'border-[var(--rule)] bg-[var(--surface)] text-[var(--ink-muted)] opacity-70';
                 }
               } else if (isSelected) {
-                cardCls = 'border-blue-400 bg-blue-950/50 text-white';
+                cardCls = 'border-[var(--edge)] bg-[var(--surface)] text-[var(--ink)] shadow-[3px_3px_0_var(--edge)]';
               }
               return (
                 <button
@@ -659,15 +689,15 @@ export const WhiteboardStage: React.FC<WhiteboardStageProps> = ({
                   onClick={() =>
                     setCheckpointSelections((prev) => ({ ...prev, [activeSceneIndex]: idx }))
                   }
-                  className={`text-left rounded-lg border px-3 py-2 text-xs font-medium transition-colors flex items-center gap-2 cursor-pointer disabled:cursor-default ${cardCls}`}
+                  className={`text-left rounded-lg border-2 px-3 py-2 text-xs font-medium transition-colors flex items-center gap-2 cursor-pointer disabled:cursor-default ${cardCls}`}
                 >
                   <span className="font-mono text-[11px] opacity-75 shrink-0">
                     {String.fromCharCode(65 + idx)}.
                   </span>
                   <span className="flex-1">{opt}</span>
-                  {isOptionChecked && isCorrect && <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />}
+                  {isOptionChecked && isCorrect && <CheckCircle2 className="w-4 h-4 text-[#1D1915] shrink-0" />}
                   {isOptionChecked && isSelected && !isCorrect && (
-                    <XCircle className="w-4 h-4 text-red-400 shrink-0" />
+                    <XCircle className="w-4 h-4 text-red-600 shrink-0" />
                   )}
                 </button>
               );
@@ -677,10 +707,10 @@ export const WhiteboardStage: React.FC<WhiteboardStageProps> = ({
           <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
             {isOptionChecked ? (
               <>
-                <p className="text-xs leading-relaxed text-zinc-200 flex-1 min-w-[220px]">
+                <p className="text-xs leading-relaxed text-[var(--ink)] flex-1 min-w-[220px]">
                   <span
                     className={`font-semibold mr-1.5 ${
-                      selectedOption === activeCheckpoint.correctIndex ? 'text-emerald-400' : 'text-amber-300'
+                      selectedOption === activeCheckpoint.correctIndex ? 'text-[var(--cobalt)]' : 'text-red-600'
                     }`}
                   >
                     {selectedOption === activeCheckpoint.correctIndex ? 'Correct.' : 'Not quite.'}
@@ -691,7 +721,7 @@ export const WhiteboardStage: React.FC<WhiteboardStageProps> = ({
                   <button
                     type="button"
                     onClick={handleContinueAfterCheckpoint}
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#D97724] hover:bg-[#B85F18] px-3.5 py-1.5 text-xs font-semibold text-white cursor-pointer shrink-0"
+                    className="btn-hard btn-lime inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-bold cursor-pointer shrink-0"
                   >
                     <span>Continue Lesson</span>
                     <ArrowRight className="w-3.5 h-3.5" />
@@ -700,7 +730,7 @@ export const WhiteboardStage: React.FC<WhiteboardStageProps> = ({
               </>
             ) : (
               <>
-                <span className="text-xs text-zinc-400">
+                <span className="text-xs text-[var(--ink-muted)]">
                   Pick an answer to check your understanding before continuing.
                 </span>
                 <div className="flex items-center gap-2">
@@ -708,7 +738,7 @@ export const WhiteboardStage: React.FC<WhiteboardStageProps> = ({
                     <button
                       type="button"
                       onClick={handleContinueAfterCheckpoint}
-                      className="text-xs text-zinc-400 hover:text-white px-2.5 py-1.5 cursor-pointer"
+                      className="text-xs font-semibold text-[var(--ink-muted)] hover:text-[var(--ink)] px-2.5 py-1.5 cursor-pointer"
                     >
                       Skip
                     </button>
@@ -717,7 +747,7 @@ export const WhiteboardStage: React.FC<WhiteboardStageProps> = ({
                     type="button"
                     disabled={typeof selectedOption !== 'number'}
                     onClick={handleCheckCheckpoint}
-                    className="rounded-lg bg-[#1D4ED8] hover:bg-blue-700 disabled:opacity-40 px-3.5 py-1.5 text-xs font-semibold text-white cursor-pointer"
+                    className="btn-hard rounded-full bg-[var(--ink)] text-[var(--paper)] disabled:opacity-40 disabled:pointer-events-none px-3.5 py-1.5 text-xs font-bold cursor-pointer"
                   >
                     Check Answer
                   </button>
@@ -733,7 +763,7 @@ export const WhiteboardStage: React.FC<WhiteboardStageProps> = ({
         <div
           dir={isRtl ? 'rtl' : 'ltr'}
           style={{ fontSize: `${Math.round(16 * captionScale)}px` }}
-          className="min-h-[3.25rem] px-5 py-2.5 bg-[#141417] border-t border-white/10 text-center leading-snug flex items-center justify-center"
+          className="min-h-[3.25rem] px-5 py-2.5 bg-[var(--surface-muted)] border-t-2 border-[var(--edge)] text-center font-medium leading-snug flex items-center justify-center"
         >
           <p className="max-w-3xl">
             {activeWords.length > 0 ? (
@@ -744,7 +774,7 @@ export const WhiteboardStage: React.FC<WhiteboardStageProps> = ({
                   <span
                     key={`${activeChunkIdx}-${idx}`}
                     className={`transition-colors duration-150 ${
-                      active ? 'text-[#F4F2EC]' : 'text-zinc-500'
+                      active ? 'text-[var(--ink)]' : 'text-[var(--ink-muted)] opacity-50'
                     }`}
                   >
                     {word}{' '}
@@ -752,7 +782,7 @@ export const WhiteboardStage: React.FC<WhiteboardStageProps> = ({
                 );
               })
             ) : (
-              <span className="text-zinc-400">Ready to play</span>
+              <span className="text-[var(--ink-muted)]">Ready to play · press Space</span>
             )}
           </p>
         </div>
@@ -760,7 +790,7 @@ export const WhiteboardStage: React.FC<WhiteboardStageProps> = ({
 
       {/* Timeline & Transport Controls */}
       {scenes.length > 0 && (
-        <div className="px-4 py-2.5 bg-[#18181B] border-t border-white/10 space-y-2">
+        <div className="px-4 py-3 bg-[var(--surface)] border-t-2 border-[var(--edge)] space-y-2.5">
           {/* Scene Beat Segments */}
           <div className="flex items-center gap-1" role="tablist" aria-label="Lesson scenes">
             {scenes.map((sc, i) => {
@@ -774,19 +804,17 @@ export const WhiteboardStage: React.FC<WhiteboardStageProps> = ({
                   title={`Scene ${i + 1}: ${beatTip}`}
                   aria-label={`Jump to scene ${i + 1}`}
                   onClick={() => onSceneChange(i)}
-                  className="group relative flex-1 h-4 flex items-center cursor-pointer"
+                  className="group relative flex-1 h-5 flex items-center cursor-pointer"
                 >
                   <span
-                    className={`block w-full h-1.5 rounded-full transition-all ${
+                    className={`block w-full rounded-full border-2 border-[var(--edge)] transition-all ${
                       isCur
-                        ? 'bg-[#60A5FA] h-2'
+                        ? 'h-3.5 bg-[var(--lime)]'
                         : isPast
-                          ? 'bg-[#DC2626]'
-                          : sc.checkpoint
-                            ? 'bg-amber-400/80'
-                            : sc.inserted
-                              ? 'bg-amber-300/60'
-                              : 'bg-white/25 group-hover:bg-white/50'
+                          ? 'h-2.5 bg-[var(--ink)]'
+                          : sc.checkpoint || sc.inserted
+                            ? 'h-2.5 bg-[var(--cobalt)]/40 group-hover:bg-[var(--lime)]/60'
+                            : 'h-2.5 bg-[var(--surface-muted)] group-hover:bg-[var(--lime)]/60'
                     }`}
                   />
                 </button>
@@ -802,7 +830,8 @@ export const WhiteboardStage: React.FC<WhiteboardStageProps> = ({
                 onClick={() => onSceneChange(Math.max(0, activeSceneIndex - 1))}
                 disabled={activeSceneIndex <= 0}
                 aria-label="Previous scene"
-                className="p-2 rounded-lg text-zinc-200 hover:bg-white/10 disabled:opacity-35 cursor-pointer"
+                title="Previous scene (Left arrow)"
+                className="p-2 rounded-full text-[var(--ink)] hover:bg-[var(--lime)] hover:text-[#1D1915] disabled:opacity-35 disabled:hover:bg-transparent cursor-pointer transition-colors"
               >
                 <SkipBack className="w-4 h-4" />
               </button>
@@ -810,7 +839,9 @@ export const WhiteboardStage: React.FC<WhiteboardStageProps> = ({
                 type="button"
                 onClick={() => onPlayingChange(!playing)}
                 aria-label={playing ? 'Pause lesson' : 'Play lesson'}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#D97724] hover:bg-[#B85F18] text-white text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0"
+                aria-keyshortcuts="Space K"
+                title="Play / pause (Space)"
+                className="btn-hard btn-lime inline-flex items-center gap-1.5 mx-1 px-4 py-1.5 rounded-full text-xs font-bold cursor-pointer whitespace-nowrap shrink-0"
               >
                 {playing ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
                 <span>{playing ? 'Pause' : 'Play'}</span>
@@ -820,7 +851,8 @@ export const WhiteboardStage: React.FC<WhiteboardStageProps> = ({
                 onClick={() => onSceneChange(Math.min(scenes.length - 1, activeSceneIndex + 1))}
                 disabled={activeSceneIndex >= scenes.length - 1}
                 aria-label="Next scene"
-                className="p-2 rounded-lg text-zinc-200 hover:bg-white/10 disabled:opacity-35 cursor-pointer"
+                title="Next scene (Right arrow)"
+                className="p-2 rounded-full text-[var(--ink)] hover:bg-[var(--lime)] hover:text-[#1D1915] disabled:opacity-35 disabled:hover:bg-transparent cursor-pointer transition-colors"
               >
                 <SkipForward className="w-4 h-4" />
               </button>
@@ -831,8 +863,8 @@ export const WhiteboardStage: React.FC<WhiteboardStageProps> = ({
                   onPlayingChange(true);
                 }}
                 aria-label="Restart lesson"
-                title="Replay from start"
-                className="p-2 rounded-lg text-zinc-300 hover:bg-white/10 cursor-pointer"
+                title="Replay from start (R)"
+                className="p-2 rounded-full text-[var(--ink)] hover:bg-[var(--lime)] hover:text-[#1D1915] cursor-pointer transition-colors"
               >
                 <RotateCcw className="w-4 h-4" />
               </button>
@@ -843,30 +875,32 @@ export const WhiteboardStage: React.FC<WhiteboardStageProps> = ({
                 aria-label="Playback speed"
                 value={speed}
                 onChange={(e) => setSpeed(Number(e.target.value))}
-                className="px-2 py-1 rounded bg-white/10 text-xs font-mono tabular-nums text-zinc-100 border border-white/10 cursor-pointer"
+                className="px-2 py-1 bg-[var(--surface)] text-xs font-mono tabular-nums text-[var(--ink)] cursor-pointer"
               >
-                <option value={0.8} className="text-zinc-900">0.8x</option>
-                <option value={1} className="text-zinc-900">1.0x</option>
-                <option value={1.25} className="text-zinc-900">1.25x</option>
-                <option value={1.5} className="text-zinc-900">1.5x</option>
-                <option value={2} className="text-zinc-900">2.0x</option>
+                <option value={0.8}>0.8x</option>
+                <option value={1}>1.0x</option>
+                <option value={1.25}>1.25x</option>
+                <option value={1.5}>1.5x</option>
+                <option value={2}>2.0x</option>
               </select>
               <button
                 type="button"
                 onClick={() => setMuted((m) => !m)}
                 aria-label={muted ? 'Unmute voice' : 'Mute voice'}
+                title="Mute (M)"
                 aria-pressed={muted}
-                className="p-2 rounded-lg text-zinc-200 hover:bg-white/10 cursor-pointer"
+                className="p-2 rounded-full text-[var(--ink)] hover:bg-[var(--lime)] hover:text-[#1D1915] cursor-pointer transition-colors"
               >
-                {muted ? <VolumeX className="w-4 h-4 text-red-400" /> : <Volume2 className="w-4 h-4" />}
+                {muted ? <VolumeX className="w-4 h-4 text-red-600" /> : <Volume2 className="w-4 h-4" />}
               </button>
               <button
                 type="button"
                 onClick={() => setCaptionsOn((c) => !c)}
                 aria-label="Toggle captions"
+                title="Captions (C)"
                 aria-pressed={captionsOn}
-                className={`p-2 rounded-lg hover:bg-white/10 cursor-pointer ${
-                  captionsOn ? 'text-blue-400' : 'text-zinc-400'
+                className={`p-2 rounded-full cursor-pointer transition-colors ${
+                  captionsOn ? 'bg-[var(--lime)] text-[#1D1915]' : 'text-[var(--ink-muted)] hover:bg-[var(--surface-muted)]'
                 }`}
               >
                 <Captions className="w-4 h-4" />
@@ -876,7 +910,8 @@ export const WhiteboardStage: React.FC<WhiteboardStageProps> = ({
                   type="button"
                   onClick={toggleFullscreen}
                   aria-label={isFullscreen ? 'Exit fullscreen' : 'Fullscreen'}
-                  className="p-2 rounded-lg text-zinc-200 hover:bg-white/10 cursor-pointer"
+                  title="Fullscreen (F)"
+                  className="p-2 rounded-full text-[var(--ink)] hover:bg-[var(--lime)] hover:text-[#1D1915] cursor-pointer transition-colors"
                 >
                   {isFullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
                 </button>

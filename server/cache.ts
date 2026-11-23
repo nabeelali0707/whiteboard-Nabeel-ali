@@ -1,14 +1,9 @@
 import crypto from 'node:crypto';
-import fs from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-const CACHE_DIR = path.resolve(__dirname, '..', '.cache');
-const CACHE_FILE = path.join(CACHE_DIR, 'lessons-cache.json');
-const MAX_ENTRIES = 60;
-const TTL_MS = 1000 * 60 * 60 * 24 * 14; // 14 days
+// Every generated lesson is stored in Supabase (table: supabase/001_lesson_cache.sql) through its REST API.
+// Server-side only: SUPABASE_SERVICE_ROLE_KEY bypasses RLS and must never reach the browser.
+// Unconfigured or unreachable Supabase just means "not cached"; generation never fails because of it.
+const TABLE = 'wt_lesson_cache';
 
 export interface CachedLessonRecord {
   key: string;
@@ -26,123 +21,148 @@ export interface CachedLessonRecord {
   hits: number;
 }
 
-interface CacheStoreFile {
-  version: number;
-  entries: Record<string, CachedLessonRecord>;
+type Row = {
+  key: string;
+  topic: string;
+  title: string;
+  grade_level: string;
+  lang: string;
+  tier: string;
+  plan: Record<string, unknown> | null;
+  routing: Record<string, unknown> | null;
+  scenes: Array<Record<string, unknown>>;
+  study_pack: Record<string, unknown> | null;
+  created_at: string;
+  last_accessed_at: string;
+  hits: number;
+};
+
+function config(): { url: string; key: string } | null {
+  const url = process.env.SUPABASE_URL?.replace(/\/+$/, '');
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  return url && key ? { url, key } : null;
 }
 
-let memoryStore: CacheStoreFile | null = null;
-
-function loadStore(): CacheStoreFile {
-  if (memoryStore) return memoryStore;
+async function rest(pathAndQuery: string, init: RequestInit = {}): Promise<Response | null> {
+  const cfg = config();
+  if (!cfg) return null;
   try {
-    if (fs.existsSync(CACHE_FILE)) {
-      const raw = fs.readFileSync(CACHE_FILE, 'utf8');
-      const parsed = JSON.parse(raw) as CacheStoreFile;
-      if (parsed && typeof parsed === 'object' && parsed.entries && typeof parsed.entries === 'object') {
-        memoryStore = { version: 1, entries: parsed.entries };
-        return memoryStore;
-      }
+    const res = await fetch(`${cfg.url}/rest/v1/${pathAndQuery}`, {
+      ...init,
+      headers: {
+        apikey: cfg.key,
+        Authorization: `Bearer ${cfg.key}`,
+        'Content-Type': 'application/json',
+        ...(init.headers || {}),
+      },
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!res.ok) {
+      console.warn(`[lesson-cache] Supabase ${init.method || 'GET'} ${res.status}: ${(await res.text()).slice(0, 200)}`);
+      return null;
     }
-  } catch {
-    // start fresh on corrupt cache file
-  }
-  memoryStore = { version: 1, entries: {} };
-  return memoryStore;
-}
-
-function persistStore(store: CacheStoreFile): void {
-  try {
-    fs.mkdirSync(CACHE_DIR, { recursive: true });
-    const tmp = `${CACHE_FILE}.tmp.${process.pid}`;
-    fs.writeFileSync(tmp, JSON.stringify(store), 'utf8');
-    fs.renameSync(tmp, CACHE_FILE);
-  } catch {
-    // non-fatal if filesystem is read-only
+    return res;
+  } catch (err) {
+    console.warn('[lesson-cache] Supabase unreachable:', (err as Error).message);
+    return null;
   }
 }
 
-function evictIfNeeded(store: CacheStoreFile): void {
-  const now = Date.now();
-  for (const [k, rec] of Object.entries(store.entries)) {
-    if (now - rec.createdAt > TTL_MS) {
-      delete store.entries[k];
-    }
-  }
-  const keys = Object.keys(store.entries);
-  if (keys.length <= MAX_ENTRIES) return;
-  keys.sort((a, b) => (store.entries[a].lastAccessedAt || 0) - (store.entries[b].lastAccessedAt || 0));
-  const excess = keys.length - MAX_ENTRIES;
-  for (let i = 0; i < excess; i++) {
-    delete store.entries[keys[i]];
-  }
+// Words that change the phrasing but not the topic: "How does binary search work?" == "binary search".
+const FILLER = new Set(
+  'a an the how does do did what whats is are was why explain explained explaining describe teach me us please about of to can could you tell show work works working happen happens in on for and with'.split(
+    ' '
+  )
+);
+
+export function normalizeTopic(topic: string): string {
+  const words = topic
+    .toLowerCase()
+    .normalize('NFKC')
+    .replace(/[^\p{L}\p{N}\s]/gu, ' ')
+    .split(/\s+/)
+    .filter(Boolean);
+  const kept = words.filter((w) => !FILLER.has(w));
+  return (kept.length ? kept : words).join(' ');
 }
 
+// Same topic + grade + language reuses the stored lesson. Model tier and subject scope are deliberately
+// left out so picking a different model still shows the saved lesson (send bypassCache to regenerate).
 export function buildLessonCacheKey(params: {
   topic: string;
   gradeLevel: string;
   lang: string;
-  tier: string;
+  tier?: string;
   subjectScope?: string;
 }): string {
-  const normalized = [
-    params.topic.trim().toLowerCase().replace(/\s+/g, ' '),
-    params.gradeLevel || 'high_school',
-    params.lang || 'en',
-    params.tier || 'default',
-    params.subjectScope || 'auto',
-  ].join('|');
+  const normalized = [normalizeTopic(params.topic), params.gradeLevel || 'high_school', params.lang || 'en'].join('|');
   return crypto.createHash('sha256').update(normalized).digest('hex').slice(0, 24);
 }
 
-export function getCachedLesson(key: string): CachedLessonRecord | null {
-  const store = loadStore();
-  const entry = store.entries[key];
-  if (!entry) return null;
-  if (Date.now() - entry.createdAt > TTL_MS) {
-    delete store.entries[key];
-    persistStore(store);
-    return null;
-  }
-  entry.lastAccessedAt = Date.now();
-  entry.hits = (entry.hits || 0) + 1;
-  persistStore(store);
-  return entry;
+export async function getCachedLesson(key: string): Promise<CachedLessonRecord | null> {
+  const res = await rest(`${TABLE}?key=eq.${encodeURIComponent(key)}&select=*&limit=1`);
+  if (!res) return null;
+  const [row] = (await res.json()) as Row[];
+  if (!row || !Array.isArray(row.scenes) || !row.scenes.length) return null;
+  const now = new Date();
+  // ponytail: read-then-write hit counter can drop a count under concurrent hits; use an RPC if it ever matters
+  void rest(`${TABLE}?key=eq.${encodeURIComponent(key)}`, {
+    method: 'PATCH',
+    body: JSON.stringify({ hits: (row.hits || 0) + 1, last_accessed_at: now.toISOString() }),
+  });
+  return {
+    key: row.key,
+    topic: row.topic,
+    title: row.title,
+    gradeLevel: row.grade_level,
+    lang: row.lang,
+    tier: row.tier,
+    plan: row.plan,
+    routing: row.routing,
+    scenes: row.scenes,
+    studyPack: row.study_pack,
+    createdAt: Date.parse(row.created_at),
+    lastAccessedAt: now.getTime(),
+    hits: (row.hits || 0) + 1,
+  };
 }
 
-export function setCachedLesson(
+export async function setCachedLesson(
   key: string,
   record: Omit<CachedLessonRecord, 'key' | 'createdAt' | 'lastAccessedAt' | 'hits'>
-): void {
+): Promise<void> {
   if (!record.scenes.length) return;
-  const store = loadStore();
-  const now = Date.now();
-  store.entries[key] = {
-    ...record,
-    key,
-    createdAt: now,
-    lastAccessedAt: now,
-    hits: 0,
-  };
-  evictIfNeeded(store);
-  persistStore(store);
+  const now = new Date().toISOString();
+  await rest(`${TABLE}?on_conflict=key`, {
+    method: 'POST',
+    headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
+    body: JSON.stringify({
+      key,
+      topic: record.topic,
+      title: record.title,
+      grade_level: record.gradeLevel,
+      lang: record.lang,
+      tier: record.tier,
+      plan: record.plan,
+      routing: record.routing ?? null,
+      scenes: record.scenes,
+      study_pack: record.studyPack,
+      created_at: now,
+      last_accessed_at: now,
+    }),
+  });
 }
 
-export function getCacheStats(): { count: number; totalHits: number; cacheFile: string } {
-  const store = loadStore();
-  const entries = Object.values(store.entries);
-  const totalHits = entries.reduce((sum, e) => sum + (e.hits || 0), 0);
-  return {
-    count: entries.length,
-    totalHits,
-    cacheFile: CACHE_FILE,
-  };
+export async function getCacheStats(): Promise<{ count: number; totalHits: number; cacheFile: string }> {
+  const store = config() ? `supabase:${TABLE}` : 'disabled (set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY)';
+  // ponytail: sums hits client-side; fine for thousands of lessons, use a SQL view past that
+  const res = await rest(`${TABLE}?select=hits`);
+  if (!res) return { count: 0, totalHits: 0, cacheFile: store };
+  const rows = (await res.json()) as Array<{ hits: number }>;
+  return { count: rows.length, totalHits: rows.reduce((s, r) => s + (r.hits || 0), 0), cacheFile: store };
 }
 
-export function clearLessonCache(): { cleared: number } {
-  const store = loadStore();
-  const cleared = Object.keys(store.entries).length;
-  memoryStore = { version: 1, entries: {} };
-  persistStore(memoryStore);
-  return { cleared };
+export async function clearLessonCache(): Promise<{ cleared: number }> {
+  const res = await rest(`${TABLE}?key=not.is.null`, { method: 'DELETE', headers: { Prefer: 'return=representation' } });
+  return { cleared: res ? ((await res.json()) as unknown[]).length : 0 };
 }

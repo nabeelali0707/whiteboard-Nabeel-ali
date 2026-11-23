@@ -6,13 +6,13 @@
     --font-display: "Bricolage Grotesque", system-ui, sans-serif;
     --font-sans: "Plus Jakarta Sans", system-ui, sans-serif;
     --font-mono: "IBM Plex Mono", ui-monospace, monospace;
-    --paper: #F8F4EC;
+    --paper: #F6F3EA;
     --surface: #FFFFFF;
-    --surface-muted: #EFE9DC;
+    --surface-muted: #ECE8DA;
     --ink: #1D1915;
     --ink-muted: #5C5349;
-    --rule: #E4DCCD;
-    --cobalt: #C86418;
+    --rule: #1D1915;
+    --cobalt: #3F6B0A;
     --capk: 1;
   }
 
@@ -22,8 +22,8 @@
     --surface-muted: #26221F;
     --ink: #F5F1E8;
     --ink-muted: #A8A095;
-    --rule: #2E2924;
-    --cobalt: #F59E0B;
+    --rule: #6B6358;
+    --cobalt: #C5E83A;
   }
 
   html {
@@ -161,3 +161,92 @@
     break-inside: avoid;
   }
 }
+
+/* ---------- Playful UI layer: highlighter, hard-shadow cards, floaters, marquee, reveal ---------- */
+:root {
+  --lime: #D6F24A;
+  --edge: #1D1915;
+}
+.dark {
+  --lime: #C5E83A;
+  --edge: #F5F1E8;
+}
+
+/* Marker-highlighted words; text stays dark for contrast on lime */
+.hl {
+  background: linear-gradient(transparent 12%, var(--lime) 12%, var(--lime) 92%, transparent 92%);
+  color: #1D1915;
+  padding: 0 0.2em;
+  margin: 0 -0.08em;
+  border-radius: 0.18em;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+  background-size: 0% 100%;
+  background-repeat: no-repeat;
+  animation: hl-sweep 0.7s 0.35s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+@keyframes hl-sweep {
+  to { background-size: 100% 100%; }
+}
+
+/* Chunky bordered buttons/cards with a hard offset shadow that "presses" on hover */
+.btn-hard, .card-hard {
+  border: 2px solid var(--edge);
+  box-shadow: 4px 4px 0 var(--edge);
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+.btn-hard:hover, .card-hard:hover {
+  transform: translate(2px, 2px);
+  box-shadow: 2px 2px 0 var(--edge);
+}
+.btn-hard:active {
+  transform: translate(4px, 4px);
+  box-shadow: 0 0 0 var(--edge);
+}
+.btn-lime { background: var(--lime); color: #1D1915; }
+
+/* Decorative floating icons */
+.floater {
+  position: absolute;
+  pointer-events: none;
+  animation: floater 6s ease-in-out infinite;
+}
+.floater.spin { animation: floater-spin 14s linear infinite; }
+@keyframes floater {
+  0%, 100% { transform: translateY(0) rotate(var(--r, 0deg)); }
+  50% { transform: translateY(-14px) rotate(calc(var(--r, 0deg) + 8deg)); }
+}
+@keyframes floater-spin {
+  to { transform: rotate(360deg); }
+}
+
+/* Ticker */
+.marquee { overflow: hidden; border-block: 2px solid var(--edge); background: var(--surface); }
+.marquee-track { display: flex; width: max-content; animation: marquee 32s linear infinite; }
+.marquee:hover .marquee-track { animation-play-state: paused; }
+@keyframes marquee { to { transform: translateX(-50%); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .floater, .marquee-track { animation: none !important; }
+  .hl { animation: none; background-size: 100% 100%; }
+}
+
+/* Static bordered panel (no press motion); buttons/links inside lists still lift */
+.panel-hard {
+  border: 2px solid var(--edge);
+  box-shadow: 4px 4px 0 var(--edge);
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+button.panel-hard:hover, a.panel-hard:hover {
+  transform: translate(2px, 2px);
+  box-shadow: 2px 2px 0 var(--edge);
+}
+
+/* Whole-site finish: dot-grid paper, outlined selects, lime focus */
+body {
+  background-image: radial-gradient(color-mix(in srgb, var(--ink) 13%, transparent) 1px, transparent 1px);
+  background-size: 22px 22px;
+}
+select, textarea { border: 2px solid var(--edge); border-radius: 0.6rem; }
+:focus-visible { outline: 3px solid var(--lime); outline-offset: 2px; box-shadow: 0 0 0 5px var(--edge); }
+::selection { background: var(--lime); color: #1D1915; }

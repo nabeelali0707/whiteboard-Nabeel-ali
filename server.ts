@@ -66,12 +66,12 @@ app.get('/healthz', (_req, res) => {
   res.json({ ok: true, time: new Date().toISOString() });
 });
 
-app.get('/api/cache', (_req, res) => {
-  res.json(getCacheStats());
+app.get('/api/cache', async (_req, res) => {
+  res.json(await getCacheStats());
 });
 
-app.delete('/api/cache', (_req, res) => {
-  res.json(clearLessonCache());
+app.delete('/api/cache', async (_req, res) => {
+  res.json(await clearLessonCache());
 });
 
 app.get('/api/config', async (_req, res) => {
@@ -108,7 +108,7 @@ app.get('/api/config', async (_req, res) => {
     jev: Boolean(process.env.TYPESAFE_API_KEY),
     decisionEngines: getDecisionAvailability(),
     dev: process.env.NODE_ENV !== 'production',
-    cache: getCacheStats(),
+    cache: await getCacheStats(),
   });
 });
 

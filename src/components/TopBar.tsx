@@ -54,7 +54,7 @@ export const TopBar: React.FC<TopBarProps> = ({ currentRoute, onNavigate }) => {
           <button
             type="button"
             onClick={() => onNavigate('studio')}
-            className="px-5 py-2.5 rounded-full bg-[#1E1A16] hover:bg-[#332C25] dark:bg-[#F5F1E8] dark:text-[#1D1915] dark:hover:bg-white text-[#F8F4EC] text-sm font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+            className="btn-hard btn-lime px-5 py-2 rounded-full text-sm font-bold whitespace-nowrap shrink-0 cursor-pointer"
           >
             Open Studio
           </button>

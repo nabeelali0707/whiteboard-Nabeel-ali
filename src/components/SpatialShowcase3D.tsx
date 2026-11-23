@@ -616,7 +616,7 @@ export const SpatialShowcase3D: React.FC<SpatialShowcase3DProps> = ({
         <div className={`${heightClass} flex flex-col items-center justify-center p-6 text-center space-y-2`}>
           <p className="font-display text-lg font-bold text-[#1D1915]">{meta.title}</p>
           <p className="text-xs text-[#5C5349] max-w-sm">{meta.subtitle}</p>
-          <p className="font-mono text-xs font-semibold text-[#C86418]">{meta.formula}</p>
+          <p className="font-mono text-xs font-semibold text-[var(--cobalt)]">{meta.formula}</p>
         </div>
       ) : (
         <div ref={mountRef} className={`w-full ${heightClass}`} />
@@ -628,7 +628,7 @@ export const SpatialShowcase3D: React.FC<SpatialShowcase3DProps> = ({
           <p className="font-display text-sm font-bold text-[#1D1915]">{meta.title}</p>
           <p className="text-[11px] text-[#5C5349]">{meta.subtitle}</p>
         </div>
-        <span className="font-mono text-[11px] font-semibold text-[#C86418] bg-[#FAF6EE]/95 border border-[#E4DCCD] rounded-md px-2 py-1 shrink-0">
+        <span className="font-mono text-[11px] font-semibold text-[var(--cobalt)] bg-[#FAF6EE]/95 border border-[#E4DCCD] rounded-md px-2 py-1 shrink-0">
           {meta.formula}
         </span>
       </div>

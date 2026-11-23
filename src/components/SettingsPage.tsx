@@ -108,14 +108,14 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
     <div className="mx-auto max-w-[920px] px-6 py-10 space-y-10">
       <header className="space-y-2 border-b border-[var(--rule)] pb-6">
         <p className="text-xs font-semibold text-[var(--cobalt)]">Studio Preferences</p>
-        <h1 className="font-display text-3xl font-bold tracking-tight text-[var(--ink)]">Settings</h1>
+        <h1 className="font-display text-3xl font-bold tracking-tight text-[var(--ink)]"><span className="hl">Settings</span></h1>
         <p className="text-sm text-[var(--ink-muted)]">
           Configure AI model selection, custom local or OpenAI-compatible endpoints, voice narration, and appearance.
         </p>
       </header>
 
       {/* AI Model Selector & Custom Provider Adder */}
-      <section className="rounded-xl border border-[var(--rule)] bg-[var(--surface)] p-6 space-y-6">
+      <section className="rounded-xl panel-hard bg-[var(--surface)] p-6 space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[var(--rule)] pb-4">
           <div>
             <h2 className="font-display text-xl font-bold text-[var(--ink)]">AI Model &amp; Providers</h2>
@@ -214,7 +214,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             <div className="flex justify-end">
               <button
                 type="submit"
-                className="rounded-lg bg-[#D97724] hover:bg-[#B85F18] px-4 py-2 text-xs font-semibold text-white cursor-pointer"
+                className="rounded-lg btn-hard btn-lime px-4 py-2 text-xs font-semibold  cursor-pointer"
               >
                 Save &amp; Select Provider
               </button>
@@ -307,7 +307,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
       </section>
 
       {/* Dual Decision & Pre-Flight Routing Engine */}
-      <section className="rounded-xl border border-[var(--rule)] bg-[var(--surface)] p-6 space-y-4">
+      <section className="rounded-xl panel-hard bg-[var(--surface)] p-6 space-y-4">
         <div className="border-b border-[var(--rule)] pb-3">
           <h2 className="font-display text-xl font-bold text-[var(--ink)]">Decision &amp; Routing Engine</h2>
           <p className="text-xs text-[var(--ink-muted)] mt-1">
@@ -367,7 +367,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
       </section>
 
       {/* Defaults & Voice */}
-      <section className="rounded-xl border border-[var(--rule)] bg-[var(--surface)] p-6 space-y-5">
+      <section className="rounded-xl panel-hard bg-[var(--surface)] p-6 space-y-5">
         <h2 className="font-display text-xl font-bold text-[var(--ink)] border-b border-[var(--rule)] pb-3">
           Voice &amp; Lesson Defaults
         </h2>
@@ -458,7 +458,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
       </section>
 
       {/* Appearance & Accessibility */}
-      <section className="rounded-xl border border-[var(--rule)] bg-[var(--surface)] p-6 space-y-5">
+      <section className="rounded-xl panel-hard bg-[var(--surface)] p-6 space-y-5">
         <h2 className="font-display text-xl font-bold text-[var(--ink)] border-b border-[var(--rule)] pb-3">
           Appearance &amp; Accessibility
         </h2>
@@ -543,7 +543,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
       </section>
 
       {/* Data */}
-      <section className="rounded-xl border border-[var(--rule)] bg-[var(--surface)] p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <section className="rounded-xl panel-hard bg-[var(--surface)] p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h2 className="font-display text-base font-bold text-[var(--ink)]">Local Lesson Data</h2>
           <p className="text-xs text-[var(--ink-muted)]">

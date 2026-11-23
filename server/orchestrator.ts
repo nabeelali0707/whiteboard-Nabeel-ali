@@ -586,7 +586,7 @@ export async function orchestrateLessonGeneration(params: {
   const canUseCache = !attachment && !bypassCache;
 
   if (canUseCache) {
-    const cached = getCachedLesson(cacheKey);
+    const cached = await getCachedLesson(cacheKey);
     if (cached && cached.scenes.length > 0) {
       emit({ type: 'cache_hit', key: cacheKey, title: cached.title, lang: cached.lang });
       if (cached.routing) {
@@ -807,7 +807,7 @@ export async function orchestrateLessonGeneration(params: {
   }
 
   if (!attachment) {
-    setCachedLesson(cacheKey, {
+    await setCachedLesson(cacheKey, {
       topic,
       title: lessonTitle,
       gradeLevel,

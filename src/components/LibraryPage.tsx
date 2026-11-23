@@ -74,7 +74,7 @@ export const LibraryPage: React.FC<LibraryPageProps> = ({
       <header className="flex flex-col md:flex-row md:items-end justify-between gap-6 border-b border-[var(--rule)] pb-7">
         <div className="space-y-2">
           <p className="text-xs font-semibold text-[var(--cobalt)]">Saved Lessons &amp; Progress</p>
-          <h1 className="font-display text-3xl font-bold tracking-tight text-[var(--ink)]">Library &amp; Mastery Tracker</h1>
+          <h1 className="font-display text-3xl font-bold tracking-tight text-[var(--ink)]">Library &amp; <span className="hl">Mastery Tracker</span></h1>
           <p className="text-sm text-[var(--ink-muted)]">
             Every generated and curated lesson you open is saved locally in your browser with notes, flashcards, and quiz scores.
           </p>
@@ -104,21 +104,21 @@ export const LibraryPage: React.FC<LibraryPageProps> = ({
 
       {/* Mastery Summary Strip */}
       <section className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        <div className="rounded-xl border border-[var(--rule)] bg-[var(--surface)] p-4 space-y-1">
+        <div className="rounded-xl panel-hard bg-[var(--surface)] p-4 space-y-1">
           <span className="text-xs text-[var(--ink-muted)]">Saved Lessons</span>
           <p className="font-display text-2xl font-bold tabular-nums text-[var(--ink)]">{stats.total}</p>
         </div>
-        <div className="rounded-xl border border-[var(--rule)] bg-[var(--surface)] p-4 space-y-1">
+        <div className="rounded-xl panel-hard bg-[var(--surface)] p-4 space-y-1">
           <span className="text-xs text-[var(--ink-muted)]">Average Quiz Mastery</span>
           <p className="font-display text-2xl font-bold tabular-nums text-[var(--ink)]">
             {stats.quizzedCount ? `${stats.avgMastery}%` : '—'}
           </p>
         </div>
-        <div className="rounded-xl border border-[var(--rule)] bg-[var(--surface)] p-4 space-y-1">
+        <div className="rounded-xl panel-hard bg-[var(--surface)] p-4 space-y-1">
           <span className="text-xs text-[var(--ink-muted)]">Quizzes Completed</span>
           <p className="font-display text-2xl font-bold tabular-nums text-[var(--ink)]">{stats.quizzedCount}</p>
         </div>
-        <div className="rounded-xl border border-[var(--rule)] bg-[var(--surface)] p-4 space-y-1">
+        <div className="rounded-xl panel-hard bg-[var(--surface)] p-4 space-y-1">
           <span className="text-xs text-[var(--ink-muted)]">Flashcards Mastered</span>
           <p className="font-display text-2xl font-bold tabular-nums text-[var(--ink)]">{stats.totalMasteredCards}</p>
         </div>
@@ -145,7 +145,7 @@ export const LibraryPage: React.FC<LibraryPageProps> = ({
       )}
 
       {filtered.length === 0 ? (
-        <div className="rounded-xl border border-[var(--rule)] bg-[var(--surface)] p-12 text-center space-y-4">
+        <div className="rounded-xl panel-hard bg-[var(--surface)] p-12 text-center space-y-4">
           <h2 className="font-display text-xl font-bold text-[var(--ink)]">
             {lessons.length === 0 ? 'Your study library is empty' : 'No matching lessons found'}
           </h2>
@@ -158,14 +158,14 @@ export const LibraryPage: React.FC<LibraryPageProps> = ({
             <button
               type="button"
               onClick={onExploreTopics}
-              className="rounded-lg bg-[#D97724] hover:bg-[#B85F18] px-4 py-2 text-sm font-semibold text-white cursor-pointer"
+              className="rounded-lg btn-hard btn-lime px-4 py-2 text-sm font-semibold  cursor-pointer"
             >
               Browse Curated Topics
             </button>
           )}
         </div>
       ) : (
-        <div className="divide-y divide-[var(--rule)] rounded-xl border border-[var(--rule)] bg-[var(--surface)] overflow-hidden">
+        <div className="divide-y divide-[var(--rule)] rounded-xl panel-hard bg-[var(--surface)] overflow-hidden">
           {filtered.map((lesson) => (
             <div
               key={lesson.id}
@@ -194,7 +194,7 @@ export const LibraryPage: React.FC<LibraryPageProps> = ({
                 <button
                   type="button"
                   onClick={() => onOpenLesson(lesson)}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#D97724] hover:bg-[#B85F18] px-3.5 py-2 text-xs font-semibold text-white cursor-pointer"
+                  className="inline-flex items-center gap-1.5 rounded-lg btn-hard btn-lime px-3.5 py-2 text-xs font-semibold  cursor-pointer"
                 >
                   <Play className="w-3.5 h-3.5" />
                   <span>Open</span>

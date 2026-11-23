@@ -13,7 +13,7 @@ export const PedagogyPage: React.FC<PedagogyPageProps> = ({ onNavigate, onLaunch
       <header className="space-y-4 max-w-3xl">
         <p className="text-xs font-semibold text-[var(--cobalt)]">How It Works · Visual Pedagogy</p>
         <h1 className="font-display text-3xl md:text-5xl font-bold tracking-tight text-[var(--ink)] leading-[1.1]" style={{ textWrap: 'balance' }}>
-          Why a live whiteboard outperforms walls of text
+          Why a live whiteboard <span className="hl">outperforms</span> walls of text
         </h1>
         <p className="text-base leading-relaxed text-[var(--ink-muted)]">
           Whiteboard Teacher applies cognitive load theory and multimedia signaling—separating planning, spatial geometry, voice pacing, and active misconception coaching into four coordinated stages.
@@ -22,7 +22,7 @@ export const PedagogyPage: React.FC<PedagogyPageProps> = ({ onNavigate, onLaunch
 
       {/* Four-Stage Pipeline */}
       <section className="grid grid-cols-1 md:grid-cols-2 gap-8 border-t border-[var(--rule)] pt-10">
-        <div className="rounded-xl border border-[var(--rule)] bg-[var(--surface)] p-7 space-y-3">
+        <div className="rounded-xl panel-hard bg-[var(--surface)] p-7 space-y-3">
           <div className="flex items-center justify-between text-xs font-mono text-[var(--ink-muted)]">
             <span>Stage 01</span>
             <span>Pre-Draw Planning</span>
@@ -33,7 +33,7 @@ export const PedagogyPage: React.FC<PedagogyPageProps> = ({ onNavigate, onLaunch
           </p>
         </div>
 
-        <div className="rounded-xl border border-[var(--rule)] bg-[var(--surface)] p-7 space-y-3">
+        <div className="rounded-xl panel-hard bg-[var(--surface)] p-7 space-y-3">
           <div className="flex items-center justify-between text-xs font-mono text-[var(--ink-muted)]">
             <span>Stage 02</span>
             <span>Spatial Layout Repair</span>
@@ -44,7 +44,7 @@ export const PedagogyPage: React.FC<PedagogyPageProps> = ({ onNavigate, onLaunch
           </p>
         </div>
 
-        <div className="rounded-xl border border-[var(--rule)] bg-[var(--surface)] p-7 space-y-3">
+        <div className="rounded-xl panel-hard bg-[var(--surface)] p-7 space-y-3">
           <div className="flex items-center justify-between text-xs font-mono text-[var(--ink-muted)]">
             <span>Stage 03</span>
             <span>Domain Visualizers</span>
@@ -55,7 +55,7 @@ export const PedagogyPage: React.FC<PedagogyPageProps> = ({ onNavigate, onLaunch
           </p>
         </div>
 
-        <div className="rounded-xl border border-[var(--rule)] bg-[var(--surface)] p-7 space-y-3">
+        <div className="rounded-xl panel-hard bg-[var(--surface)] p-7 space-y-3">
           <div className="flex items-center justify-between text-xs font-mono text-[var(--ink-muted)]">
             <span>Stage 04</span>
             <span>Active Recall</span>
@@ -68,7 +68,7 @@ export const PedagogyPage: React.FC<PedagogyPageProps> = ({ onNavigate, onLaunch
       </section>
 
       {/* Keyboard & Interaction Reference */}
-      <section className="rounded-xl border border-[var(--rule)] bg-[var(--surface)] p-8 space-y-6">
+      <section className="rounded-xl panel-hard bg-[var(--surface)] p-8 space-y-6">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-[var(--rule)] pb-5">
           <div>
             <h2 className="font-display text-2xl font-bold text-[var(--ink)]">Studio Controls &amp; Shortcuts</h2>
@@ -77,7 +77,7 @@ export const PedagogyPage: React.FC<PedagogyPageProps> = ({ onNavigate, onLaunch
           <button
             type="button"
             onClick={() => onNavigate('studio')}
-            className="inline-flex items-center gap-2 rounded-lg bg-[#D97724] hover:bg-[#B85F18] px-4 py-2 text-sm font-semibold text-white cursor-pointer whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-2 rounded-lg btn-hard btn-lime px-4 py-2 text-sm font-semibold  cursor-pointer whitespace-nowrap shrink-0"
           >
             <span>Open Studio</span>
             <ArrowRight className="w-4 h-4" />
@@ -111,7 +111,8 @@ export const PedagogyPage: React.FC<PedagogyPageProps> = ({ onNavigate, onLaunch
             <p className="text-[var(--ink-muted)] leading-relaxed font-mono text-xs space-y-1">
               <span className="block">Space / K — Play or pause</span>
               <span className="block">Left / Right — Previous or next scene</span>
-              <span className="block">Double-click board — Toggle fullscreen</span>
+              <span className="block">F — Fullscreen (or double-click board)</span>
+              <span className="block">M — Mute · C — Captions · R — Restart</span>
             </p>
           </div>
         </div>
@@ -135,7 +136,7 @@ export const PedagogyPage: React.FC<PedagogyPageProps> = ({ onNavigate, onLaunch
           <button
             type="button"
             onClick={() => onLaunchCurated('what-is-a-derivative')}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-[#D97724] hover:bg-[#B85F18] px-4 py-2 text-sm font-semibold text-white cursor-pointer"
+            className="inline-flex items-center gap-1.5 rounded-lg btn-hard btn-lime px-4 py-2 text-sm font-semibold  cursor-pointer"
           >
             <Sparkles className="w-4 h-4" />
             <span>Derivative Secant Demo</span>

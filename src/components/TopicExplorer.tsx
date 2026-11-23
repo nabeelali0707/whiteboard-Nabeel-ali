@@ -60,7 +60,7 @@ export const TopicExplorer: React.FC<TopicExplorerProps> = ({
         <div className="space-y-2 max-w-2xl">
           <p className="text-xs font-semibold text-[var(--cobalt)]">Curriculum Directory</p>
           <h1 className="font-display text-3xl md:text-4xl font-bold tracking-tight text-[var(--ink)]">
-            Explore interactive whiteboard topics
+            Explore interactive <span className="hl">whiteboard topics</span>
           </h1>
           <p className="text-sm text-[var(--ink-muted)] leading-relaxed">
             Every curated topic below opens immediately with zero wait—complete with animated diagrams, formulas, flip flashcards, and a mastery quiz.
@@ -119,7 +119,7 @@ export const TopicExplorer: React.FC<TopicExplorerProps> = ({
 
       {/* Curated Topic Grid */}
       {filtered.length === 0 ? (
-        <div className="rounded-xl border border-[var(--rule)] bg-[var(--surface)] p-10 text-center space-y-3">
+        <div className="rounded-xl panel-hard bg-[var(--surface)] p-10 text-center space-y-3">
           <p className="font-display text-lg font-semibold text-[var(--ink)]">
             No curated topics match "{search || subjectFilter}"
           </p>
@@ -130,7 +130,7 @@ export const TopicExplorer: React.FC<TopicExplorerProps> = ({
             <button
               type="button"
               onClick={() => onLaunchQuestion(search.trim(), gradeFilter === 'all' ? 'high_school' : gradeFilter)}
-              className="inline-flex items-center gap-2 rounded-lg bg-[#1D4ED8] px-4 py-2 text-sm font-semibold text-white cursor-pointer"
+              className="inline-flex items-center gap-2 btn-hard btn-lime rounded-full px-4 py-2 text-sm font-bold cursor-pointer"
             >
               <span>Generate "{search.trim()}"</span>
               <ArrowRight className="w-4 h-4" />
@@ -144,7 +144,7 @@ export const TopicExplorer: React.FC<TopicExplorerProps> = ({
             return (
               <article
                 key={topic.slug}
-                className="rounded-xl border border-[var(--rule)] bg-[var(--surface)] p-6 flex flex-col justify-between gap-5 hover:border-[var(--cobalt)] transition-colors"
+                className="rounded-xl panel-hard bg-[var(--surface)] p-6 flex flex-col justify-between gap-5 hover:border-[var(--cobalt)] transition-colors"
               >
                 <div className="space-y-2.5">
                   <div className="flex items-center gap-2 text-xs text-[var(--ink-muted)]">
@@ -167,7 +167,7 @@ export const TopicExplorer: React.FC<TopicExplorerProps> = ({
                   <button
                     type="button"
                     onClick={() => onLaunchCurated(topic.slug)}
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#D97724] hover:bg-[#B85F18] px-3.5 py-2 text-xs font-semibold text-white whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+                    className="inline-flex items-center gap-1.5 rounded-lg btn-hard btn-lime px-3.5 py-2 text-xs font-semibold  whitespace-nowrap shrink-0 cursor-pointer transition-colors"
                   >
                     <Play className="w-3.5 h-3.5" />
                     <span>Launch Lesson</span>
@@ -194,7 +194,7 @@ export const TopicExplorer: React.FC<TopicExplorerProps> = ({
               key={starter.title}
               type="button"
               onClick={() => onLaunchQuestion(starter.title, starter.grade)}
-              className="text-left rounded-xl border border-[var(--rule)] bg-[var(--surface)] p-4 hover:border-[var(--cobalt)] transition-colors cursor-pointer flex items-center justify-between gap-4"
+              className="text-left rounded-xl panel-hard bg-[var(--surface)] p-4 hover:border-[var(--cobalt)] transition-colors cursor-pointer flex items-center justify-between gap-4"
             >
               <div className="space-y-1 min-w-0">
                 <p className="text-xs text-[var(--ink-muted)]">

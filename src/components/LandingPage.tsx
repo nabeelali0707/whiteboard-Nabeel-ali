@@ -168,7 +168,11 @@ export const LandingPage: React.FC<LandingPageProps> = ({
     <MotionConfig reducedMotion="user">
       <div className="w-full overflow-x-hidden">
         {/* HERO SECTION: Warm Paper + Espresso Ink + Interactive Tablet Studio */}
-        <section className="mx-auto max-w-[1280px] px-6 pt-8 pb-16 md:pt-12 md:pb-24">
+        <section className="relative mx-auto max-w-[1280px] px-6 pt-8 pb-16 md:pt-12 md:pb-24">
+          <Sparkles className="floater hidden md:block w-9 h-9 text-[var(--edge)] top-6 left-[44%]" style={{ ['--r' as string]: '-10deg' }} aria-hidden="true" />
+          <Shapes className="floater hidden md:block w-8 h-8 text-[var(--cobalt)] bottom-10 left-[2%]" style={{ animationDelay: '-2s', ['--r' as string]: '12deg' }} aria-hidden="true" />
+          <Compass className="floater spin hidden md:block w-8 h-8 text-[var(--edge)] top-4 right-[3%]" aria-hidden="true" />
+          <PenTool className="floater hidden md:block w-8 h-8 text-[var(--edge)] bottom-6 right-[46%]" style={{ animationDelay: '-4s', ['--r' as string]: '25deg' }} aria-hidden="true" />
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
             {/* Left Narrative & Quick Launcher */}
             <motion.div
@@ -178,8 +182,8 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               className="lg:col-span-5 space-y-6 order-2 lg:order-1"
             >
               <div className="flex items-center gap-3">
-                <span className="h-0.5 w-7 bg-[#D97724] shrink-0" aria-hidden="true" />
-                <p className="text-xs font-semibold tracking-widest uppercase text-[#C86418]">
+                <span className="h-0.5 w-7 bg-[var(--cobalt)] shrink-0" aria-hidden="true" />
+                <p className="text-xs font-semibold tracking-widest uppercase text-[var(--cobalt)]">
                   Visual Studio · 2D Chalk &amp; 3D Spatial
                 </p>
               </div>
@@ -190,7 +194,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               >
                 Your Visual Tutor.
                 <br />
-                <span className="text-[#D97724]">Draws, Speaks</span> &amp; Explains.
+                <span className="hl">Draws, Speaks</span> &amp; Explains.
               </h1>
 
               <p className="text-base md:text-lg leading-relaxed text-[var(--ink-muted)] max-w-[48ch]">
@@ -202,7 +206,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 <button
                   type="button"
                   onClick={() => onNavigate('studio')}
-                  className="inline-flex items-center gap-2.5 rounded-full bg-[#1E1A16] hover:bg-[#332C25] dark:bg-[#F5F1E8] dark:text-[#1D1915] px-6 py-3.5 text-sm font-semibold text-[#F8F4EC] whitespace-nowrap shrink-0 cursor-pointer shadow-sm transition-colors"
+                  className="btn-hard btn-lime inline-flex items-center gap-2.5 rounded-full px-6 py-3.5 text-sm font-bold whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   <span>Start learning</span>
                   <ArrowRight className="w-4 h-4" />
@@ -214,9 +218,9 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                     setPreviewPlaying((p) => !p);
                     reimaginedRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
                   }}
-                  className="inline-flex items-center gap-2 rounded-full border border-[var(--rule)] bg-[var(--surface)] hover:border-[#D97724] px-5 py-3.5 text-sm font-semibold text-[var(--ink)] whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+                  className="btn-hard inline-flex items-center gap-2 rounded-full bg-[var(--surface)] px-5 py-3.5 text-sm font-bold text-[var(--ink)] whitespace-nowrap shrink-0 cursor-pointer"
                 >
-                  <Play className="w-4 h-4 text-[#D97724]" />
+                  <Play className="w-4 h-4 text-[var(--cobalt)]" />
                   <span>Explore 3D &amp; board lab</span>
                 </button>
               </div>
@@ -224,7 +228,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               {/* Quick Custom Prompt Bar + Gemini Model & Grade Picker */}
               <form
                 onSubmit={handleHeroSubmit}
-                className="rounded-2xl border border-[var(--rule)] bg-[var(--surface)] p-3 space-y-2.5 shadow-xs"
+                className="card-hard rounded-2xl bg-[var(--surface)] p-3 space-y-2.5"
               >
                 <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
                   <input
@@ -238,7 +242,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   />
                   <button
                     type="submit"
-                    className="rounded-xl bg-[#D97724] hover:bg-[#B85F18] px-4 py-2 text-xs font-semibold text-white whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+                    className="rounded-xl bg-[var(--lime)] border-2 border-[var(--edge)] hover:opacity-90 px-4 py-2 text-xs font-semibold text-[#1D1915] whitespace-nowrap shrink-0 cursor-pointer transition-colors"
                   >
                     Draw it
                   </button>
@@ -260,7 +264,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
 
                     {settings && onUpdateSettings && (
                       <div className="inline-flex items-center gap-1 rounded-lg border border-[var(--rule)] bg-[var(--paper)] px-2 py-1">
-                        <Cpu className="w-3.5 h-3.5 text-[#D97724]" aria-hidden="true" />
+                        <Cpu className="w-3.5 h-3.5 text-[var(--cobalt)]" aria-hidden="true" />
                         <select
                           aria-label="Gemini model"
                           value={settings.providerId === 'gemini' ? settings.modelId : geminiModels[0].id}
@@ -286,7 +290,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   <button
                     type="button"
                     onClick={() => onNavigate('settings')}
-                    className="text-[11px] font-medium text-[var(--ink-muted)] hover:text-[#D97724] cursor-pointer"
+                    className="text-[11px] font-medium text-[var(--ink-muted)] hover:text-[var(--cobalt)] cursor-pointer"
                   >
                     Custom providers →
                   </button>
@@ -296,15 +300,15 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               {/* Clean Trust Metadata */}
               <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-[var(--ink-muted)] pt-1">
                 <span className="inline-flex items-center gap-1.5">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-[#D97724]" />
+                  <CheckCircle2 className="w-3.5 h-3.5 text-[var(--cobalt)]" />
                   <span>No signup required</span>
                 </span>
                 <span className="inline-flex items-center gap-1.5">
-                  <BookOpen className="w-3.5 h-3.5 text-[#D97724]" />
+                  <BookOpen className="w-3.5 h-3.5 text-[var(--cobalt)]" />
                   <span>Urdu, Hindi, Arabic &amp; English</span>
                 </span>
                 <span className="inline-flex items-center gap-1.5">
-                  <Award className="w-3.5 h-3.5 text-[#D97724]" />
+                  <Award className="w-3.5 h-3.5 text-[var(--cobalt)]" />
                   <span>12 instant lessons + study packs</span>
                 </span>
               </div>
@@ -328,7 +332,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                         title="2D Animated Whiteboard"
                         className={`p-2 rounded-xl cursor-pointer transition-colors ${
                           heroMode === '2d'
-                            ? 'bg-[#D97724] text-white'
+                            ? 'bg-[var(--lime)] border-2 border-[var(--edge)] text-[#1D1915]'
                             : 'text-zinc-400 hover:text-white'
                         }`}
                       >
@@ -340,7 +344,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                         title="Interactive 3D Spatial Lab"
                         className={`p-2 rounded-xl cursor-pointer transition-colors ${
                           heroMode === '3d'
-                            ? 'bg-[#D97724] text-white'
+                            ? 'bg-[var(--lime)] border-2 border-[var(--edge)] text-[#1D1915]'
                             : 'text-zinc-400 hover:text-white'
                         }`}
                       >
@@ -468,7 +472,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                         <button
                           type="button"
                           onClick={() => onLaunchCurated(previewSlug)}
-                          className="text-xs font-semibold text-[#C86418] hover:underline whitespace-nowrap shrink-0 cursor-pointer"
+                          className="text-xs font-semibold text-[var(--cobalt)] hover:underline whitespace-nowrap shrink-0 cursor-pointer"
                         >
                           Open lesson →
                         </button>
@@ -553,10 +557,25 @@ export const LandingPage: React.FC<LandingPageProps> = ({
           </div>
         </section>
 
+        <div className="marquee py-3" aria-hidden="true">
+          <div className="marquee-track gap-10 pr-10 font-mono text-xs uppercase tracking-widest text-[var(--ink)]">
+            {[0, 1].map((k) => (
+              <React.Fragment key={k}>
+                {['Physics', 'Calculus', 'Algorithms', 'Biology', 'Chemistry', 'Data Structures', 'Economics', 'Networks'].map((t) => (
+                  <span key={t + k} className="inline-flex items-center gap-10 whitespace-nowrap">
+                    {t}
+                    <Sparkles className="w-3.5 h-3.5 text-[var(--cobalt)]" />
+                  </span>
+                ))}
+              </React.Fragment>
+            ))}
+          </div>
+        </div>
+
         {/* BAND 2: WARM HONEY-SAND SECTION ("The Tutoring Experience, Reimagined." + Live 3D Three.js Stage) */}
         <section
           ref={reimaginedRef}
-          className="w-full bg-gradient-to-b from-[#F0DEB4] via-[#EAD29B] to-[#F8F4EC] text-[#1D1915] py-16 md:py-24 border-t border-[#E4D1A1]"
+          className="w-full bg-[var(--surface-muted)] text-[var(--ink)] py-16 md:py-24 border-y-2 border-[var(--edge)]"
         >
           <div className="mx-auto max-w-[1200px] px-6 space-y-12">
             <motion.div
@@ -573,7 +592,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 className="font-display font-bold tracking-tight text-[#1D1915] leading-[1.08]"
                 style={{ fontSize: 'clamp(2rem, 4vw, 3.25rem)', textWrap: 'balance' }}
               >
-                The Tutoring Experience, Reimagined.
+                The Tutoring Experience, <span className="hl">Reimagined.</span>
               </h2>
               <p className="text-base text-[#4A4137] leading-relaxed">
                 Whiteboard Teacher plans conceptual beats, draws diagrams in sync with spoken narration, renders spatial 3D concepts, and builds active-recall flashcards.
@@ -600,13 +619,13 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                       }}
                       className={`relative w-full text-left rounded-2xl p-4 flex items-center gap-4 transition-all cursor-pointer border ${
                         active
-                          ? 'bg-white border-[#D97724] shadow-md'
+                          ? 'bg-white border-[var(--cobalt)] shadow-md'
                           : 'bg-white/75 border-black/5 hover:bg-white/95'
                       }`}
                     >
                       <div
                         className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 transition-colors ${
-                          active ? 'bg-[#D97724] text-white' : 'bg-[#F5E6D0] text-[#B85F18]'
+                          active ? 'bg-[var(--lime)] border-2 border-[var(--edge)] text-[#1D1915]' : 'bg-[var(--surface-muted)] text-[var(--cobalt)]'
                         }`}
                       >
                         <Icon className="w-5 h-5" />
@@ -648,7 +667,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                     <button
                       type="button"
                       onClick={() => setHeroMode('2d')}
-                      className="rounded-full bg-[#D97724] px-3.5 py-1.5 text-xs font-semibold text-white cursor-pointer"
+                      className="rounded-full bg-[var(--lime)] border-2 border-[var(--edge)] px-3.5 py-1.5 text-xs font-semibold text-[#1D1915] cursor-pointer"
                     >
                       Dock 3D Explorer here
                     </button>
@@ -656,7 +675,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 )}
 
                 <div className="space-y-2">
-                  <p className="text-xs font-mono font-semibold text-[#C86418]">{selectedPillar.title}</p>
+                  <p className="text-xs font-mono font-semibold text-[var(--cobalt)]">{selectedPillar.title}</p>
                   <h3 className="font-display text-xl font-bold text-[#1D1915]">{selectedPillar.detailTitle}</h3>
                   <p className="text-sm leading-relaxed text-[#4A4137]">{selectedPillar.detailBody}</p>
                   <p className="text-xs font-mono text-[#6B5F52] pt-0.5">{selectedPillar.metric}</p>
@@ -669,7 +688,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                     <button
                       type="button"
                       onClick={() => setSampleCardFlipped((f) => !f)}
-                      className="inline-flex items-center gap-1 font-semibold text-[#C86418] cursor-pointer"
+                      className="inline-flex items-center gap-1 font-semibold text-[var(--cobalt)] cursor-pointer"
                     >
                       <RotateCw className="w-3.5 h-3.5" />
                       <span>Flip card</span>
@@ -691,10 +710,10 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                         <p className="font-display text-base font-semibold text-[#1D1915]">
                           What problem does a split-ring commutator solve inside an electric motor?
                         </p>
-                        <span className="text-xs font-semibold text-[#C86418]">Click to reveal answer →</span>
+                        <span className="text-xs font-semibold text-[var(--cobalt)]">Click to reveal answer →</span>
                       </div>
-                      <div className="absolute inset-0 backface-hidden rotate-y-180 rounded-xl border border-[#D97724] bg-[#FFFDF8] p-4 flex flex-col justify-between">
-                        <span className="text-[11px] font-mono text-[#C86418]">Explanation</span>
+                      <div className="absolute inset-0 backface-hidden rotate-y-180 rounded-xl border border-[var(--cobalt)] bg-[#FFFDF8] p-4 flex flex-col justify-between">
+                        <span className="text-[11px] font-mono text-[var(--cobalt)]">Explanation</span>
                         <p className="text-xs sm:text-sm leading-relaxed text-[#1D1915]">
                           It flips electric current every half turn so magnetic forces keep pushing the loop around in one continuous direction instead of stalling halfway.
                         </p>
@@ -708,7 +727,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   <button
                     type="button"
                     onClick={() => onNavigate('pedagogy')}
-                    className="text-xs font-semibold text-[#1D1915] hover:text-[#C86418] cursor-pointer"
+                    className="text-xs font-semibold text-[#1D1915] hover:text-[var(--cobalt)] cursor-pointer"
                   >
                     Read full pedagogy breakdown →
                   </button>
@@ -735,7 +754,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 className="font-display text-2xl md:text-3xl font-bold tracking-tight text-[var(--ink)]"
                 style={{ textWrap: 'balance' }}
               >
-                Start instantly with 12 visual lessons across STEM &amp; CS
+                Start instantly with <span className="hl">12 visual lessons</span> across STEM &amp; CS
               </h2>
             </div>
             <button
@@ -784,7 +803,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 transition={{ duration: 0.4, delay: i * 0.08 }}
                 whileHover={{ y: -3 }}
                 onClick={() => onLaunchCurated(card.slug)}
-                className="text-left rounded-2xl border border-[var(--rule)] bg-[var(--surface)] overflow-hidden hover:border-[var(--cobalt)] transition-colors cursor-pointer flex flex-col"
+                className="card-hard text-left rounded-2xl bg-[var(--surface)] overflow-hidden cursor-pointer flex flex-col"
               >
                 <div className="aspect-[4/3] w-full bg-[var(--surface-muted)] overflow-hidden">
                   <img
