@@ -133,7 +133,7 @@ export function isQuotaError(err: unknown): boolean {
   if (!err || typeof err !== 'object') return false;
   const msg = err instanceof Error ? err.message : String(err);
   const status = (err as { status?: number; code?: number }).status || (err as { code?: number }).code;
-  return status === 429 || /429|RESOURCE_EXHAUSTED|quota|rate limit/i.test(msg);
+  return status === 429 || /\b429\b|RESOURCE_EXHAUSTED|quota|rate limit/i.test(msg);
 }
 
 /** Seconds the API asks us to wait ("retryDelay":"23s" or "retry in 23.4s"), or null. */
