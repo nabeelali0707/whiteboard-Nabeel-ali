@@ -376,15 +376,16 @@ export async function evaluateUnifiedDecision(params: {
 
 function heuristicFallbackRouting(topic: string, subjectOverride: SubjectScope, gradeLevel: string): PreflightRoutingDecision {
   const started = Date.now();
-  const isCs = /\b(binary search|quicksort|merge sort|stack|queue|tree|graph|algorithm|code|loop|array|api|oauth|http|workflow|pipeline)\b/i.test(
+  // "graph" alone is usually a plot of a function; it only means the data structure next to words like node/edge/bfs.
+  const isCs = /\b(binary search|quicksort|merge sort|stack|queue|tree|algorithm|code|loop|array|api|oauth|http|workflow|pipeline|graph (?:traversal|algorithm|theory|node|edge)s?|bfs|dfs|dijkstra|breadth.first|depth.first|nodes?|edges?|vertices)\b/i.test(
     topic
   );
   const isChem = /\b(chem|molecule|bond|reaction|acid|base|benzene|atom|orbital|titration|molar|valence)\w*/i.test(topic);
-  const isPhysics = /\b(circuit|resistor|capacitor|battery|voltage|current|ohm|force|gravity|wave|optics|pendulum)\w*/i.test(
+  const isPhysics = /\b(circuit|resistor|capacitor|battery|voltage|current|ohm|force|gravity|wave|optics|pendulum|engine|piston|motor|gear|pump|turbine|lever|pulley)\w*/i.test(
     topic
   );
   const isBio = /\b(cell|dna|mitochondria|neuron|membrane|osmosis|photosynthesis|mitosis|organelle|enzyme)\w*/i.test(topic);
-  const isMath = /\b(math|derivative|integral|geometry|triangle|circle|tangent|pythagor|equation|formula|fraction|calculus)\w*/i.test(
+  const isMath = /\b(math|derivative|integral|geometry|triangle|circle|tangent|pythagor|equation|formula|fraction|calculus|graph|plot|curve|slope|parabola|function|squared|sine|cosine|trigonometr|algebra|matri|vector|probability|limit)\w*|\by\s*=/i.test(
     topic
   );
   const isData = /\b(chart|data|statistic|market|supply|demand|timeline|history|revolution)\w*/i.test(topic);
