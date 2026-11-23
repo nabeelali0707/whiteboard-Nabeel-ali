@@ -129,12 +129,28 @@ export function getGeminiClient(): GoogleGenAI | null {
   });
 }
 
-function isTransientError(err: unknown): boolean {
+export function isQuotaError(err: unknown): boolean {
   if (!err || typeof err !== 'object') return false;
   const msg = err instanceof Error ? err.message : String(err);
   const status = (err as { status?: number; code?: number }).status || (err as { code?: number }).code;
-  if (status === 429 || (typeof status === 'number' && status >= 500)) return true;
-  return /429|500|502|503|504|rate limit|timeout|ECONNRESET|ETIMEDOUT|fetch failed/i.test(msg);
+  return status === 429 || /429|RESOURCE_EXHAUSTED|quota|rate limit/i.test(msg);
+}
+
+/** Seconds the API asks us to wait ("retryDelay":"23s" or "retry in 23.4s"), or null. */
+export function quotaRetryDelaySeconds(err: unknown): number | null {
+  const msg = err instanceof Error ? err.message : String(err);
+  const m = /retryDelay"?\s*[:=]\s*"?(\d+(?:\.\d+)?)s|retry in (\d+(?:\.\d+)?)s/i.exec(msg);
+  return m ? Number(m[1] || m[2]) : null;
+}
+
+function isTransientError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  // Quota errors are handled separately in withRetry: blind retries only burn more of the free-tier quota.
+  if (isQuotaError(err)) return false;
+  const msg = err instanceof Error ? err.message : String(err);
+  const status = (err as { status?: number; code?: number }).status || (err as { code?: number }).code;
+  if (typeof status === 'number' && status >= 500) return true;
+  return /500|502|503|504|timeout|ECONNRESET|ETIMEDOUT|fetch failed/i.test(msg);
 }
 
 export async function withRetry<T>(
@@ -143,15 +159,23 @@ export async function withRetry<T>(
   maxAttempts = 3
 ): Promise<T> {
   let lastErr: unknown;
+  let quotaWaited = false;
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     if (signal?.aborted) throw new Error('Request cancelled.');
     try {
       return await fn();
     } catch (err) {
       lastErr = err;
-      if (signal?.aborted || attempt >= maxAttempts || !isTransientError(err)) {
-        throw err;
+      if (signal?.aborted) throw err;
+      if (isQuotaError(err)) {
+        // Wait out a short server-provided delay once; otherwise fail fast and say so.
+        const wait = quotaRetryDelaySeconds(err);
+        if (quotaWaited || wait === null || wait > 20) throw err;
+        quotaWaited = true;
+        await new Promise((r) => setTimeout(r, Math.ceil(wait * 1000) + 250));
+        continue;
       }
+      if (attempt >= maxAttempts || !isTransientError(err)) throw err;
       const backoff = Math.min(6000, 500 * Math.pow(2, attempt - 1)) + Math.floor(Math.random() * 180);
       await new Promise((r) => setTimeout(r, backoff));
     }
@@ -408,7 +432,7 @@ export async function streamModelText(params: {
         return full;
       },
       signal,
-      5
+      3
     );
   };
 
@@ -417,7 +441,8 @@ export async function streamModelText(params: {
     return await runGemini(allowedModel);
   } catch (err) {
     // The chosen model stayed overloaded after several retries: fall back to the other Gemini model once.
-    if (signal.aborted || !isTransientError(err)) throw err;
+    // Never switch models on a quota error: the other model's quota would be spent for nothing.
+    if (signal.aborted || isQuotaError(err) || !isTransientError(err)) throw err;
     const other = allowedModel === 'gemini-4-hydrogen' ? 'gemini-3.1-flash-lite' : 'gemini-4-hydrogen';
     console.warn(`Gemini ${allowedModel} unavailable, falling back to ${other}.`);
     return runGemini(other);
