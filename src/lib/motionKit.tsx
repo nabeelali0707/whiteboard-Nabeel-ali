@@ -1,5 +1,5 @@
 import React from 'react';
-import { motion, type HTMLMotionProps, type Variants } from 'motion/react';
+import { animate, motion, useMotionValue, useReducedMotion, useTransform, type HTMLMotionProps, type Variants } from 'motion/react';
 
 /** Shared motion tokens. Short, calm, transform/opacity only (colors and theme are untouched). */
 export const EASE_OUT = [0.22, 1, 0.36, 1] as const;
@@ -59,3 +59,19 @@ export const tactile = {
   whileTap: { scale: 0.97 },
   transition: SPRING_SNAPPY,
 } as const;
+
+/** Counts up to `value` (free APIs: useMotionValue + animate). Re-animates when the value changes. */
+export const CountUp: React.FC<{ value: number; suffix?: string; className?: string }> = ({ value, suffix = '', className }) => {
+  const reduce = useReducedMotion();
+  const mv = useMotionValue(reduce ? value : 0);
+  const text = useTransform(mv, (v) => `${Math.round(v)}${suffix}`);
+  React.useEffect(() => {
+    if (reduce) {
+      mv.set(value);
+      return;
+    }
+    const controls = animate(mv, value, { duration: 0.9, ease: EASE_OUT });
+    return () => controls.stop();
+  }, [value, reduce, mv]);
+  return <motion.span className={className}>{text}</motion.span>;
+};

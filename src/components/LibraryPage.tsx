@@ -1,7 +1,7 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { Download, Play, Search, Trash2, Upload } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
-import { EASE_OUT, SPRING_SNAPPY, Stagger, StaggerItem } from '../lib/motionKit';
+import { CountUp, EASE_OUT, SPRING_SNAPPY, Stagger, StaggerItem } from '../lib/motionKit';
 import type { SavedLesson } from '../types/whiteboard';
 
 interface LibraryPageProps {
@@ -108,21 +108,21 @@ export const LibraryPage: React.FC<LibraryPageProps> = ({
       <Stagger className="grid grid-cols-2 md:grid-cols-4 gap-4" gap={0.07}>
         <StaggerItem className="rounded-xl panel-hard bg-[var(--surface)] p-4 space-y-1">
           <span className="text-xs text-[var(--ink-muted)]">Saved Lessons</span>
-          <p className="font-display text-2xl font-bold tabular-nums text-[var(--ink)]">{stats.total}</p>
+          <p className="font-display text-2xl font-bold tabular-nums text-[var(--ink)]"><CountUp value={stats.total} /></p>
         </StaggerItem>
         <StaggerItem className="rounded-xl panel-hard bg-[var(--surface)] p-4 space-y-1">
           <span className="text-xs text-[var(--ink-muted)]">Average Quiz Mastery</span>
           <p className="font-display text-2xl font-bold tabular-nums text-[var(--ink)]">
-            {stats.quizzedCount ? `${stats.avgMastery}%` : '—'}
+            {stats.quizzedCount ? <CountUp value={stats.avgMastery} suffix="%" /> : '—'}
           </p>
         </StaggerItem>
         <StaggerItem className="rounded-xl panel-hard bg-[var(--surface)] p-4 space-y-1">
           <span className="text-xs text-[var(--ink-muted)]">Quizzes Completed</span>
-          <p className="font-display text-2xl font-bold tabular-nums text-[var(--ink)]">{stats.quizzedCount}</p>
+          <p className="font-display text-2xl font-bold tabular-nums text-[var(--ink)]"><CountUp value={stats.quizzedCount} /></p>
         </StaggerItem>
         <StaggerItem className="rounded-xl panel-hard bg-[var(--surface)] p-4 space-y-1">
           <span className="text-xs text-[var(--ink-muted)]">Flashcards Mastered</span>
-          <p className="font-display text-2xl font-bold tabular-nums text-[var(--ink)]">{stats.totalMasteredCards}</p>
+          <p className="font-display text-2xl font-bold tabular-nums text-[var(--ink)]"><CountUp value={stats.totalMasteredCards} /></p>
         </StaggerItem>
       </Stagger>
 
