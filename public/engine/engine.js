@@ -191,7 +191,7 @@ function addText(E,str,xc,y,size,color,o={}){
   if(rtl){node.setAttribute('direction','rtl');node.style.unicodeBidi='plaintext'}
   node.textContent=str;(o.parent||E.g).appendChild(node);
   let w=node.getComputedTextLength?node.getComputedTextLength():0;if(!w||!isFinite(w))w=str.length*size*.42;
-  let x0=o.align==='left'?xc:xc-w/2;if(!o.free)x0=clamp(x0,8,W-8-w);
+  let x0=o.align==='left'?xc:o.align==='right'?xc-w:xc-w/2;if(!o.free)x0=clamp(x0,8,W-8-w);
   node.setAttribute('x',f1(rtl?x0+w:x0));node.setAttribute('y',f1(y));   // rtl: the start of the text is its right edge
   const cid='c'+(++uid),cp=svgEl('clipPath',{id:cid}),r=svgEl('rect',{x:f1(rtl?x0+w+6:x0-6),y:f1(y-size*1.1),width:0,height:f1(size*1.6)});
   cp.appendChild(r);defs.appendChild(cp);node.setAttribute('clip-path',`url(#${cid})`);
@@ -381,17 +381,38 @@ function buildEl(el){
     let d='';for(let i=0;i<=n;i++){const u=i/n;d+=(i?'L':'M')+PT([x0+w*u,c[1]-amp*Math.sin(2*Math.PI*cyc*u)])+' '}
     addPath(E,d,color,{w:5});if(el.arrow)addPath(E,arrowHead([x0+w+16,c[1]],[1,0],16),color,{w:4.5});   // arrow: the wave travels to the right
     if(el.label)label(E,el.label,c[0],c[1]+amp+30,28,color);return E}
-  if(t==='graph'&&(el.fn!=null||el.points!=null||el.curves!=null)){
+  if(t==='graph'&&(el.fn!=null||el.points!=null||el.curves!=null||el.vectors!=null)){
     const graph=typeof Figures!=='undefined'&&Figures.graph(el);if(!graph){E.o.remove();return null}
-    const c=refPt(el.at,[480,280]),w=clamp(+el.w||5,1.5,10)*CELL,h=clamp(+el.h||3,1.2,5.5)*CELL,x0=c[0]-w/2,y0=c[1]+h/2,[xmin,xmax]=graph.xrange,[ymin,ymax]=graph.yrange;
+    const [xmin,xmax]=graph.xrange,[ymin,ymax]=graph.yrange,c=refPt(el.at,[480,280]);
+    let w=clamp(+el.w||5,1.5,10)*CELL,h=clamp(+el.h||(graph.equal?4:3),1.2,5.5)*CELL;
+    if(graph.equal){const k=Math.min(w/(xmax-xmin),h/(ymax-ymin));w=k*(xmax-xmin);h=k*(ymax-ymin)}   // same unit length on both axes
+    const x0=c[0]-w/2,y0=c[1]+h/2;
     const point=p=>p&&p.every(Number.isFinite)?[x0+(p[0]-xmin)/(xmax-xmin)*w,y0-(p[1]-ymin)/(ymax-ymin)*h]:null;E.center=c;
     E.graph={point:u=>point(graph.point(u)),top:y0-h,bottom:y0};E.anchors.origin=point([Math.max(xmin,Math.min(xmax,0)),Math.max(ymin,Math.min(ymax,0))]);E.anchors.curve=E.graph.point(.5)||c;
-    addPath(E,`M${PT([x0,y0-h])} L${PT([x0,y0])} L${PT([x0+w,y0])}`,COLORS.ink,{w:4});
-    for(const series of graph.series){let d='',open=false;for(const p of series.points){const q=point(p);if(!q||q[1]<y0-h||q[1]>y0){open=false;continue}d+=(open?' L':' M')+PT(q);open=true}if(d)addPath(E,d,colorOf(series.color||el.color),{w:4.5})}
-    for(const value of graph.ticks.x){const x=point([value,ymin])[0];addPath(E,`M${PT([x,y0])} v7`,COLORS.ink,{w:2});addText(E,String(Number(value.toPrecision(3))),x,y0+26,22,COLORS.ink)}
-    for(const value of graph.ticks.y){const y=point([xmin,value])[1];addPath(E,`M${PT([x0,y])} h-7`,COLORS.ink,{w:2});addText(E,String(Number(value.toPrecision(3))),x0-24,y+7,22,COLORS.ink)}
-    if(el.xlabel)addText(E,String(el.xlabel).slice(0,24),x0+w/2,y0+54,26,COLORS.ink);
-    if(el.ylabel)addText(E,String(el.ylabel).slice(0,24),x0-54,y0-h/2+8,26,COLORS.ink,{rot:-90,free:1});return E
+    // Axes cross at 0 when the range spans it (a real coordinate plane), else sit on the low edge.
+    // Scaffolding (grid, axes, ticks, numbers) is drawn first and fast; the curves get most of the pen time.
+    const ax=xmin<0&&xmax>0?point([0,ymin])[0]:x0,ay=ymin<0&&ymax>0?point([xmin,0])[1]:y0,quick=part=>{part.w*=.15;return part};
+    const fmt=v=>String(+v.toPrecision(4)),grid='#E4E0D6',TS=18;
+    for(const v of graph.ticks.x){const x=point([v,ymin])[0];if(Math.abs(x-ax)>2)quick(addPath(E,`M${PT([x,y0-h])} V${f1(y0)}`,grid,{w:1.5}))}
+    for(const v of graph.ticks.y){const y=point([xmin,v])[1];if(Math.abs(y-ay)>2)quick(addPath(E,`M${PT([x0,y])} H${f1(x0+w)}`,grid,{w:1.5}))}
+    quick(addPath(E,`M${PT([x0,ay])} H${f1(x0+w+14)} M${PT([x0+w+4,ay-7])} L${PT([x0+w+14,ay])} L${PT([x0+w+4,ay+7])}`,COLORS.ink,{w:3.5}));
+    quick(addPath(E,`M${PT([ax,y0])} V${f1(y0-h-14)} M${PT([ax-7,y0-h-4])} L${PT([ax,y0-h-14])} L${PT([ax+7,y0-h-4])}`,COLORS.ink,{w:3.5}));
+    const crossed=ax!==x0||ay!==y0;
+    // numbers too close together for their width: label every 2nd (or 3rd) tick, keeping the tick marks
+    const every=(vals,px,need)=>{const gap=vals.length>1?Math.abs(px(vals[1])-px(vals[0])):1e9;return Math.max(1,Math.ceil(need/gap))};
+    const nx=every(graph.ticks.x,v=>point([v,ymin])[0],Math.max(...graph.ticks.x.map(v=>fmt(v).length))*TS*.62+12),ny=every(graph.ticks.y,v=>point([xmin,v])[1],TS*1.3);
+    graph.ticks.x.forEach((v,i)=>{const x=point([v,ymin])[0];if(crossed&&v===0)return;quick(addPath(E,`M${PT([x,ay-5])} v10`,COLORS.ink,{w:2}));if(i%nx===0)quick(addText(E,fmt(v),x,ay+24,TS,COLORS.ink,{mono:1}))});
+    graph.ticks.y.forEach((v,i)=>{const y=point([xmin,v])[1];if(crossed&&v===0)return;quick(addPath(E,`M${PT([ax-5,y])} h10`,COLORS.ink,{w:2}));if(i%ny===0)quick(addText(E,fmt(v),ax-10,y+6,TS,COLORS.ink,{mono:1,align:'right'}))});
+    if(crossed)quick(addText(E,'0',ax-10,ay+22,TS,COLORS.ink,{mono:1,align:'right'}));
+    for(const series of graph.series){let d='',open=false;for(const p of series.points){const q=point(p);if(!q||q[1]<y0-h-1||q[1]>y0+1){open=false;continue}d+=(open?' L':' M')+PT(q);open=true}if(d)addPath(E,d,colorOf(series.color||el.color),{w:4.5})}
+    graph.vectors.forEach((v,i)=>{const a=point(v.from),b=point(v.to);if(!a||!b)return;const col=colorOf(v.color),dir=[b[0]-a[0],b[1]-a[1]],n=Math.hypot(dir[0],dir[1])||1;
+      addPath(E,`M${PT(a)} L${PT(b)}`,col,{w:4.5});addPath(E,arrowHead(b,dir,16),col,{w:4.5});E.anchors['v'+(i+1)]=b;
+      if(v.label)addText(E,v.label,b[0]+dir[0]/n*22,b[1]+dir[1]/n*22+8,22,col)});
+    graph.dots.forEach((d,i)=>{const q=point(d.at);if(!q)return;const col=colorOf(d.color);
+      addPath(E,`M${f1(q[0]-6)} ${f1(q[1])} a6 6 0 1 0 12 0 a6 6 0 1 0 -12 0`,col,{w:3,fill:true});E.anchors['p'+(i+1)]=q;
+      if(d.label)addText(E,d.label,q[0]+10,q[1]-10,20,col,{align:'left'})});
+    if(el.xlabel)addText(E,String(el.xlabel).slice(0,24),x0+w+18,ay+8,22,COLORS.ink,{align:'left'});
+    if(el.ylabel)addText(E,String(el.ylabel).slice(0,24),ax,y0-h-24,22,COLORS.ink);return E
   }
   if(t==='graph'){const c=refPt(el.at,[480,280]),w=clamp(+el.w||4,1.5,10)*CELL,h=clamp(+el.h||3,1.2,5.5)*CELL,ox=c[0]-w/2,oy=c[1]+h/2;E.center=c;
     addPath(E,`M${PT([ox,oy-h])} L${PT([ox,oy])} L${PT([ox+w,oy])}`,COLORS.ink,{w:4});

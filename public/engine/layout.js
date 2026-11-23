@@ -104,6 +104,10 @@ const Layout=(function(){
   for(const [r,y] of [['t',1.6],['b',4.05]])for(const [c,x] of [['l',.7],['c',4.3],['r',7.9]])SLOTS[r+c]=[x,y,x+3.4,y+2.25];
   const COMMANDS=new Set(['arrow','line','highlight','erase','animate','zoom','move','arrayState','graphSecant']);
   const annotation=e=>COMMANDS.has(e.t)||e.t==='tag'||e.t==='bubble';
+  // the lesson maker's private placement grid: columns A..L, rows 1..7, one 80px cell each. "D3" is one cell, "B2:E5" a span.
+  function cellRect(at){const m=typeof at==='string'&&/^([A-L])([1-7])(?::([A-L])([1-7]))?$/i.exec(at.trim());if(!m)return null;
+    const c=k=>k.toUpperCase().charCodeAt(0)-65,x0=c(m[1]),y0=+m[2]-1,x1=m[3]?c(m[3]):x0,y1=m[4]?+m[4]-1:y0;
+    return[Math.min(x0,x1)+.1,Math.min(y0,y1)+.1,Math.max(x0,x1)+.9,Math.max(y0,y1)+.9]}
   function arrange(draw,layout='free'){
     const eligible=draw.filter(e=>!Array.isArray(e.at)&&!e.at&&!annotation(e));
     const rects=new Map(),n=eligible.length;
@@ -119,11 +123,12 @@ const Layout=(function(){
     const tags=layout==='hero'?draw.filter(e=>e.t==='tag'&&!e.at):[];
     return draw.map(e=>{
       if(Array.isArray(e.at))return e;
-      const tag=tags.indexOf(e),r=SLOTS[e.at]||rects.get(e)||(tag>=0?[8,1.6+tag*4.7/tags.length,11.3,1.6+(tag+1)*4.7/tags.length]:null);
+      const tag=tags.indexOf(e),r=SLOTS[e.at]||cellRect(e.at)||rects.get(e)||(tag>=0?[8,1.6+tag*4.7/tags.length,11.3,1.6+(tag+1)*4.7/tags.length]:null);
       if(!r)return e;
       const w=r[2]-r[0]-.2,h=r[3]-r[1]-.2,out={...e,at:[(r[0]+r[2])/2,(r[1]+r[3])/2],slotBounds:r.slice()};
       const cap=(k,v)=>{out[k]=Number.isFinite(+e[k])?Math.min(+e[k],v):v};
-      if(e.t!=='text'&&e.t!=='tag'){cap('size',Math.max(.3,Math.min(w,h-(e.label?.4:0))));if(e.w!==undefined||e.t==='box'||e.t==='graph')cap('w',w);if(e.h!==undefined||e.t==='box'||e.t==='graph')cap('h',h);if(e.r!==undefined||e.t==='circle')cap('r',Math.min(w,h)/2)}
+      const hl=h-(e.label?.4:0),fig=isShape(e.t)&&!['box','circle','icon','path','graph'].includes(e.t);   // a figure scales to fit w and h, so its size may use the long side
+      if(e.t!=='text'&&e.t!=='tag'){cap('size',Math.max(.3,fig?Math.max(w,hl):Math.min(w,hl)));if(fig||e.w!==undefined||e.t==='box'||e.t==='graph')cap('w',w);if(fig||e.h!==undefined||e.t==='box'||e.t==='graph')cap('h',fig?hl:h);if(e.r!==undefined||e.t==='circle')cap('r',Math.min(w,h)/2)}
       return out;
     });
   }
@@ -246,6 +251,6 @@ const Layout=(function(){
     const remainingErrors=res.issues.filter(i=>i.type==='overlap'||i.type==='out-of-bounds');
     return{draw:updated,nudged:res.moves.length,issues:res.issues,remainingErrors};
   }
-  return{CONFIG,checkScene,nudgeScene,separate,frameScene,LAYOUTS,SLOTS,arrange,crowding,annotation,estimateSceneBoxes,repairGeometry}})();
+  return{CONFIG,checkScene,nudgeScene,separate,frameScene,LAYOUTS,SLOTS,cellRect,arrange,crowding,annotation,estimateSceneBoxes,repairGeometry}})();
 const checkScene=Layout.checkScene;
 if(typeof module!=='undefined')module.exports=Layout;

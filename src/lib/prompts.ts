@@ -48,6 +48,7 @@ const DS_SPEC = `DATA STRUCTURE ELEMENTS (draw these for computer science):
 const MATH_SPEC = `MATHS: use labelled quantities and a concrete worked example.
 {"t":"graph","id":"g","w":5,"h":3,"fn":"x^2-2","xrange":[-3,3],"yrange":[-2,7],"xlabel":"x","ylabel":"y","ticks":true}
 {"t":"graphSecant","target":"g","from":0.5,"to":0.75}
+{"t":"graph","id":"plane","xrange":[-1.5,1.5],"yrange":[-1.5,1.5],"vectors":[{"to":[1,0],"label":"q1","color":"blue"},{"to":[0,1],"label":"q2","color":"red"}],"points":[{"at":[0.7,0.7],"label":"P"}]} A coordinate plane: vectors and points use real data coordinates and the axes keep equal scale. Use this for vectors, rotations, points and lines; never fake them with fn. Parts plane.v1, plane.p1 can be tagged.
 {"t":"numberline","min":-3,"max":3,"step":1,"marks":[{"value":2,"label":"x"}],"range":[0,2]}
 {"t":"angle","at":"tri.A","deg":[0,60],"label":"60°"}
 {"t":"brace","from":[2,4],"to":[5,4],"label":"Length"}`;

@@ -338,20 +338,39 @@ const Figures=(()=>{
       if(typeof s.fn==='string'){const fn=parseFn(s.fn);if(fn)sources.push({fn,color:color(s.color,color(e.color))})}
       else if(Array.isArray(s.points)){const points=s.points.slice(0,256).filter(p=>Array.isArray(p)&&p.length>=2&&p.slice(0,2).every(Number.isFinite)).map(p=>p.slice(0,2)).sort((a,b)=>a[0]-b[0]);if(points.length>1)sources.push({points,color:color(s.color,color(e.color))})}
     }
-    if(!sources.length)return null;
-    const xs=sources.flatMap(s=>s.points?s.points.map(p=>p[0]):[]),xrange=validRange(e.xrange)?e.xrange.slice():xs.length&&Math.max(...xs)>Math.min(...xs)?[Math.min(...xs),Math.max(...xs)]:[-3,3];
+    // Vectors (arrows from the origin or from a point) and labelled points, in data coordinates.
+    const xy=p=>Array.isArray(p)&&p.length>=2&&p.slice(0,2).every(Number.isFinite)?[+p[0],+p[1]]:null;
+    const vectors=(Array.isArray(e.vectors)?e.vectors.slice(0,8):[]).map(v=>v&&{from:xy(v.from)||[0,0],to:xy(v.to),label:typeof v.label==='string'?v.label.slice(0,12):'',color:color(v.color,color(e.color))}).filter(v=>v&&v.to);
+    const dots=(Array.isArray(e.points)&&!sources.some(s=>s.points)?e.points.slice(0,16):[]).map(p=>p&&{at:xy(p.at||p),label:typeof p.label==='string'?p.label.slice(0,12):'',color:color(p.color,color(e.color))}).filter(p=>p&&p.at);
+    if(!sources.length&&!vectors.length&&!dots.length)return null;
+    const extra=[...vectors.flatMap(v=>[v.from,v.to]),...dots.map(d=>d.at)];
+    const xs=[...sources.flatMap(s=>s.points?s.points.map(p=>p[0]):[]),...extra.map(p=>p[0])];
+    const xrange=validRange(e.xrange)?e.xrange.slice():xs.length&&Math.max(...xs)>Math.min(...xs)?(extra.length?padNice(Math.min(0,...xs),Math.max(0,...xs)):[Math.min(...xs),Math.max(...xs)]):[-3,3];
     const sample=s=>s.fn?Array.from({length:161},(_,i)=>{const x=xrange[0]+(xrange[1]-xrange[0])*i/160,y=s.fn(x);return Number.isFinite(y)?[x,y]:null}):s.points.filter(p=>p[0]>=xrange[0]&&p[0]<=xrange[1]);
-    const sampled=sources.map(sample),ys=sampled.flat().filter(Boolean).map(p=>p[1]).filter(y=>Math.abs(y)<=1e6);if(!ys.length)return null;
-    let yrange=validRange(e.yrange)?e.yrange.slice():[Math.min(0,...ys),Math.max(0,...ys)];if(yrange[0]===yrange[1])yrange=[yrange[0]-1,yrange[1]+1];
+    const sampled=sources.map(sample),ys=[...sampled.flat().filter(Boolean).map(p=>p[1]),...extra.map(p=>p[1])].filter(y=>Math.abs(y)<=1e6);if(!ys.length)return null;
+    let yrange=validRange(e.yrange)?e.yrange.slice():(extra.length?padNice:niceRange)(Math.min(0,...ys),Math.max(0,...ys));if(yrange[0]===yrange[1])yrange=[yrange[0]-1,yrange[1]+1];
     const span=yrange[1]-yrange[0],series=sampled.map((points,i)=>{const out=[];for(let j=0;j<points.length;j++){const p=points[j],prev=points[j-1];if(p&&prev&&sources[i].fn){const mid=sources[i].fn((p[0]+prev[0])/2);if(!Number.isFinite(mid)||Math.abs(mid-(p[1]+prev[1])/2)>span*.5)out.push(null)}out.push(p&&p[1]>=yrange[0]&&p[1]<=yrange[1]?p:null)}return{points:out,color:sources[i].color}});
-    function at(u){if(!Number.isFinite(u)||u<0||u>1)return null;const x=xrange[0]+u*(xrange[1]-xrange[0]),s=sources[0];let y;
+    function at(u){if(!Number.isFinite(u)||u<0||u>1||!sources.length)return null;const x=xrange[0]+u*(xrange[1]-xrange[0]),s=sources[0];let y;
       if(s.fn)y=s.fn(x);else{const p=s.points,k=p.findIndex(q=>q[0]>=x);if(k<0)return null;if(p[k][0]===x)y=p[k][1];else if(k>0){const a=p[k-1],b=p[k];y=a[1]+(b[1]-a[1])*(x-a[0])/(b[0]-a[0])}else return null}
       return Number.isFinite(y)&&y>=yrange[0]&&y<=yrange[1]?[x,y]:null;
     }
-    const ticks=r=>Array.from({length:6},(_,i)=>+(r[0]+i*(r[1]-r[0])/5).toPrecision(5));
-    return{series,xrange,yrange,point:at,ticks:{x:ticks(xrange),y:ticks(yrange)}};
+    const ticks=r=>niceTicks(r[0],r[1]);
+    // equal: one unit is the same length on both axes (default when vectors are drawn, so rotations look right)
+    const equal=e.equal!=null?Boolean(e.equal):vectors.length>0;
+    return{series,vectors,dots,equal,xrange,yrange,point:at,ticks:{x:ticks(xrange),y:ticks(yrange)}};
   }
-  return{kinds,compile,path,parseFn,graph};
+  // Round tick values a person would write: steps of 1, 2 or 5 x 10^k, about 4-7 ticks, 0 included when spanned.
+  // Auto-fitted ranges widen to the next round tick, so sin(x) spans -1..1 and the end ticks are labelled.
+  function niceRange(lo,hi){const t=niceTicks(lo,hi);if(t.length<2)return[lo,hi];const st=t[1]-t[0];
+    return[+(Math.floor(lo/st+1e-9)*st).toPrecision(12),+(Math.ceil(hi/st-1e-9)*st).toPrecision(12)]}
+  // Room past arrow tips and points so labels fit: 15% on each side the data reaches, then rounded.
+  function padNice(lo,hi){const p=(hi-lo)*.15;return niceRange(lo<0?lo-p:lo,hi>0?hi+p:hi)}
+  function niceTicks(lo,hi,target=5){const span=hi-lo;if(!(span>0)||!Number.isFinite(span))return[];
+    const raw=span/target,mag=10**Math.floor(Math.log10(raw)),norm=raw/mag,step=(norm<1.5?1:norm<3?2:norm<7?5:10)*mag;
+    const dec=Math.max(0,-Math.floor(Math.log10(step)+1e-9)),out=[];
+    for(let v=Math.ceil(lo/step-1e-9)*step;v<=hi+step*1e-9;v+=step)out.push(+v.toFixed(dec)+0);   // +0 turns -0 into 0
+    return out}
+  return{kinds,compile,path,parseFn,graph,niceTicks};
 })();
 if(typeof module!=='undefined')module.exports=Figures;
 

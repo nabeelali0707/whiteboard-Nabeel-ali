@@ -16,6 +16,7 @@ import {
   ArrowRight,
 } from 'lucide-react';
 import type { LessonPlan, SceneCheckpoint, WhiteboardScene } from '../types/whiteboard';
+import { cueStarts } from '../lib/cues';
 
 declare global {
   interface Window {
@@ -293,7 +294,8 @@ export const WhiteboardStage: React.FC<WhiteboardStageProps> = ({
             utter.onend = done;
             utter.onerror = done;
             window.speechSynthesis.speak(utter);
-            const fallbackMs = Math.max(2400, (text.split(/\s+/).length / (2.4 * speedRef.current)) * 1000 + 800);
+            // safety net for voices that never fire onend; generous so slow voices are not cut off
+            const fallbackMs = Math.max(3000, (text.split(/\s+/).length / (1.8 * speedRef.current)) * 1000 + 1500);
             setTimeout(done, fallbackMs);
           } catch {
             resolve();
@@ -361,29 +363,47 @@ export const WhiteboardStage: React.FC<WhiteboardStageProps> = ({
         return;
       }
 
-      // Playing mode: run drawing animation and voice narration in parallel
-      const estSpeechMs = Math.max(1800, (scene.say.split(/\s+/).length / (2.6 * speedRef.current)) * 1000);
-      const perElBudget = drawList.length ? Math.max(700, Math.min(2600, estSpeechMs / drawList.length)) : 0;
+      // Playing mode: the voice is the clock. Each element starts when the narration reaches its cue
+      // (or its even share of the narration) and its pen fills the time until the next element starts.
+      const sayLen = scene.say.length;
+      const starts = cueStarts(scene.say, drawList as Array<{ cue?: unknown }>);
+      const clock = { t0: performance.now(), pos: 0, at: 0, done: false };
+      // ~2.3 words/s until the voice reports real progress; then the measured pace takes over
+      const fallbackCps = 13 * speedRef.current;
+      const cps = () =>
+        clock.pos > 20 && clock.at > clock.t0 ? (clock.pos / (clock.at - clock.t0)) * 1000 : fallbackCps;
+      const spokenPos = () =>
+        clock.done ? Infinity : clock.pos > 0 ? clock.pos : ((performance.now() - clock.t0) / 1000) * fallbackCps;
+
+      const speechPromise = speakScene(scene.say, tok, (charIdx) => {
+        if (!cancelled && tokenRef.current === tok) {
+          setCaptionWordIndex(charIdx);
+          if (charIdx > clock.pos) {
+            clock.pos = charIdx;
+            clock.at = performance.now();
+          }
+        }
+      }).finally(() => {
+        clock.done = true;
+      });
 
       const drawPromise = (async () => {
-        for (const el of drawList) {
-          if (cancelled || tokenRef.current !== tok) return;
-          while (!playingRef.current && tokenRef.current === tok) {
-            await new Promise((r) => setTimeout(r, 100));
+        for (let i = 0; i < drawList.length; i++) {
+          while (!cancelled && tokenRef.current === tok && (!playingRef.current || spokenPos() < starts[i])) {
+            await new Promise((r) => setTimeout(r, 50));
           }
-          await engine.drawEl(el, tok, false, perElBudget);
+          if (cancelled || tokenRef.current !== tok) return;
+          const pos = Math.min(spokenPos(), sayLen);
+          const until = i + 1 < drawList.length ? starts[i + 1] : sayLen;
+          // real milliseconds until the next element; tween() runs at S.speed, so convert to 1x time
+          const realMs = clock.done ? 900 : (Math.max(0, until - pos) / cps()) * 1000;
+          await engine.drawEl(drawList[i], tok, false, Math.max(700, realMs * speedRef.current));
         }
         engine.penHide();
         if (scene.clear && playingRef.current && !cancelled && tokenRef.current === tok) {
           await engine.autoFrame?.(tok);
         }
       })();
-
-      const speechPromise = speakScene(scene.say, tok, (charIdx) => {
-        if (!cancelled && tokenRef.current === tok) {
-          setCaptionWordIndex(charIdx);
-        }
-      });
 
       await Promise.all([drawPromise, speechPromise]);
 

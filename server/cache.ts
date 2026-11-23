@@ -39,7 +39,7 @@ type Row = {
 
 function config(): { url: string; key: string } | null {
   const url = process.env.SUPABASE_URL?.replace(/\/+$/, '');
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const key = (process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SERVICE_ROLE || process.env.SUPABASE_SECRET_KEY)?.trim();
   return url && key ? { url, key } : null;
 }
 

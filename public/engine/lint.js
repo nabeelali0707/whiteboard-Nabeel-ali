@@ -23,7 +23,7 @@ const Lint=(function(){
   function partsOf(e){
     if(e.t==='icon'){const a=anchorsOf()[e.name];return new Set(a?Object.keys(a):[])}
     if(e.t==='group'||(F.kinds.has(e.t))){const c=F.compile(e);return new Set(c?Object.keys(c.anchors):[])}
-    if(e.t==='graph')return new Set(['origin','curve']);
+    if(e.t==='graph')return new Set(['origin','curve',...Array.from({length:8},(_,i)=>'v'+(i+1)),...Array.from({length:16},(_,i)=>'p'+(i+1))]);
     return /^(array|list|tree|stack|queue|net)$/.test(e.t)?null:new Set()}
   function declare(known,e){if(!e||typeof e!=='object')return;
     if(e.t==='erase'){const r=root(e.target);if(r!=null&&!String(e.target).includes('.'))known.delete(r);return}
@@ -52,7 +52,7 @@ const Lint=(function(){
       if(!e||typeof e!=='object'||typeof e.t!=='string'){removed.push({index:i,el:e,why:'not an element'});note('error','not-element',i,'not an element');return}
       if(!TYPES.has(e.t)){removed.push({index:i,el:e,why:'unknown type '+e.t});note('error','unknown-type',i,'unknown element type "'+String(e.t).slice(0,20)+'"');return}
       if(F.kinds.has(e.t)&&!F.compile(e)){removed.push({index:i,el:e,why:'no valid parts'});note('error','bad-figure',i,e.t+' has no valid parts');return}
-      if(e.t==='graph'&&(e.fn!=null||e.points!=null||e.curves!=null)&&!F.graph(e)){removed.push({index:i,el:e,why:'graph does not parse'});note('error','bad-graph',i,'graph function or points are not valid');return}
+      if(e.t==='graph'&&(e.fn!=null||e.points!=null||e.curves!=null||e.vectors!=null)&&!F.graph(e)){removed.push({index:i,el:e,why:'graph does not parse'});note('error','bad-graph',i,'graph function or points are not valid');return}
       if(e.t==='graph'&&e.curve!=null&&e.fn==null&&e.points==null&&e.curves==null&&!CURVES.has(e.curve))note('warn','unknown-curve',i,'curve "'+String(e.curve).slice(0,12)+'" falls back to a line');
       if((e.t==='text'||e.t==='tag'||e.t==='bubble')&&!String(e.text||e.label||'').trim()){removed.push({index:i,el:e,why:'no text'});note('error','empty-text',i,e.t+' has no text');return}
       if(e.t==='icon'){const I=icons();if(!e.name){removed.push({index:i,el:e,why:'icon without name'});note('error','no-icon-name',i,'icon has no name');return}
