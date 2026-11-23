@@ -1,4 +1,6 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
+import { EASE_OUT } from '../lib/motionKit';
 import {
   Play,
   Pause,
@@ -642,21 +644,54 @@ export const WhiteboardStage: React.FC<WhiteboardStageProps> = ({
         </svg>
 
         {/* Empty / Loading Overlay */}
-        {(isLoadingOverlay || scenes.length === 0) && (
-          <div className="absolute inset-0 bg-[#F7F5EF]/95 flex flex-col items-center justify-center p-6 text-center text-[#18181B]">
-            <p className="font-display text-xl font-semibold">
-              {statusMessage || 'Ask a question above or pick a topic to start drawing'}
-            </p>
-            <p className="mt-2 text-sm text-[#52525B] max-w-md">
-              Every lesson plans 6–10 visual beats, validates bounding boxes automatically, and draws step by step.
-            </p>
-          </div>
-        )}
+        <AnimatePresence>
+          {(isLoadingOverlay || scenes.length === 0) && (
+            <motion.div
+              key="board-overlay"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.3 }}
+              className="absolute inset-0 bg-[#F7F5EF]/95 flex flex-col items-center justify-center p-6 text-center text-[#18181B]"
+            >
+              <AnimatePresence mode="wait" initial={false}>
+                <motion.p
+                  key={statusMessage || 'idle'}
+                  initial={{ opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -8 }}
+                  transition={{ duration: 0.22, ease: EASE_OUT }}
+                  className="font-display text-xl font-semibold"
+                >
+                  {statusMessage || 'Ask a question above or pick a topic to start drawing'}
+                </motion.p>
+              </AnimatePresence>
+              {isLoadingOverlay && (
+                <div className="mt-4 flex items-center gap-2" aria-hidden="true">
+                  {[0, 1, 2].map((i) => (
+                    <motion.span
+                      key={i}
+                      className="block h-2.5 w-2.5 rounded-full bg-[#1D1915]"
+                      animate={{ y: [0, -8, 0], opacity: [0.35, 1, 0.35] }}
+                      transition={{ duration: 0.9, repeat: Infinity, ease: 'easeInOut', delay: i * 0.15 }}
+                    />
+                  ))}
+                </div>
+              )}
+              <p className="mt-3 text-sm text-[#52525B] max-w-md">
+                Every lesson plans 6–10 visual beats, validates bounding boxes automatically, and draws step by step.
+              </p>
+            </motion.div>
+          )}
+        </AnimatePresence>
       </div>
 
       {/* Mid-Session Interactive MCQ Checkpoint Panel (keeps canvas unoccluded above) */}
       {isCheckpointOpen && activeCheckpoint && (
-        <div
+        <motion.div
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.3, ease: EASE_OUT }}
           role="region"
           aria-label="Mid-lesson comprehension check"
           className="border-t-2 border-[var(--edge)] bg-[var(--surface-muted)] px-5 py-4 space-y-3 text-[var(--ink)]"
@@ -770,7 +805,7 @@ export const WhiteboardStage: React.FC<WhiteboardStageProps> = ({
               </>
             )}
           </div>
-        </div>
+        </motion.div>
       )}
 
       {/* Caption Bar */}
