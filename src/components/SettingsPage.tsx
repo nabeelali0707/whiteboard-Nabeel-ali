@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
+import { EASE_OUT, SPRING_SNAPPY } from '../lib/motionKit';
 import type {
   AppSettings,
   CustomProvider,
@@ -106,16 +108,16 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
 
   return (
     <div className="mx-auto max-w-[920px] px-6 py-10 space-y-10">
-      <header className="space-y-2 border-b border-[var(--rule)] pb-6">
+      <motion.header initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4, ease: EASE_OUT }} className="space-y-2 border-b border-[var(--rule)] pb-6">
         <p className="text-xs font-semibold text-[var(--cobalt)]">Studio Preferences</p>
         <h1 className="font-display text-3xl font-bold tracking-tight text-[var(--ink)]"><span className="hl">Settings</span></h1>
         <p className="text-sm text-[var(--ink-muted)]">
           Configure AI model selection, custom local or OpenAI-compatible endpoints, voice narration, and appearance.
         </p>
-      </header>
+      </motion.header>
 
       {/* AI Model Selector & Custom Provider Adder */}
-      <section className="rounded-xl panel-hard bg-[var(--surface)] p-6 space-y-6">
+      <motion.section initial={{ opacity: 0, y: 18 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, margin: '-40px' }} transition={{ duration: 0.45, ease: EASE_OUT }} className="rounded-xl panel-hard bg-[var(--surface)] p-6 space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[var(--rule)] pb-4">
           <div>
             <h2 className="font-display text-xl font-bold text-[var(--ink)]">AI Model &amp; Providers</h2>
@@ -134,8 +136,14 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
         </div>
 
         {/* Custom Provider Adder Form (Endpoint + Model ID, no API key fields) */}
+        <AnimatePresence initial={false}>
         {showAddForm && (
-          <form
+          <motion.form
+            initial={{ opacity: 0, height: 0 }}
+            animate={{ opacity: 1, height: 'auto' }}
+            exit={{ opacity: 0, height: 0 }}
+            transition={{ duration: 0.28, ease: EASE_OUT }}
+            style={{ overflow: 'hidden' }}
             onSubmit={handleAddProvider}
             className="rounded-xl border border-[var(--rule)] bg-[var(--paper)] p-5 space-y-4"
           >
@@ -219,8 +227,9 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 Save &amp; Select Provider
               </button>
             </div>
-          </form>
+          </motion.form>
         )}
+        </AnimatePresence>
 
         {/* Server-Configured Providers & Models */}
         <div className="space-y-4">
@@ -235,8 +244,11 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 {prov.models.map((m) => {
                   const isSelected = settings.providerId === prov.id && settings.modelId === m.id;
                   return (
-                    <button
+                    <motion.button
                       key={m.id}
+                      whileHover={prov.configured ? { y: -2 } : undefined}
+                      whileTap={prov.configured ? { scale: 0.98 } : undefined}
+                      transition={SPRING_SNAPPY}
                       type="button"
                       disabled={!prov.configured}
                       onClick={() => handleSelectModel(prov.id, m.id)}
@@ -248,13 +260,23 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                     >
                       <div className="flex items-center justify-between gap-2">
                         <span className="font-display text-sm font-bold text-[var(--ink)]">{m.label}</span>
-                        {isSelected && (
-                          <span className="text-xs font-semibold text-[var(--cobalt)]">Active</span>
-                        )}
+                        <AnimatePresence initial={false}>
+                          {isSelected && (
+                            <motion.span
+                              initial={{ opacity: 0, scale: 0.7 }}
+                              animate={{ opacity: 1, scale: 1 }}
+                              exit={{ opacity: 0, scale: 0.7 }}
+                              transition={SPRING_SNAPPY}
+                              className="text-xs font-semibold text-[var(--cobalt)]"
+                            >
+                              Active
+                            </motion.span>
+                          )}
+                        </AnimatePresence>
                       </div>
                       <p className="mt-1 text-xs text-[var(--ink-muted)]">{m.description}</p>
                       <p className="mt-2 font-mono text-[11px] text-[var(--ink-muted)]">{m.id}</p>
-                    </button>
+                    </motion.button>
                   );
                 })}
               </div>
@@ -304,10 +326,10 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             </div>
           )}
         </div>
-      </section>
+      </motion.section>
 
       {/* Dual Decision & Pre-Flight Routing Engine */}
-      <section className="rounded-xl panel-hard bg-[var(--surface)] p-6 space-y-4">
+      <motion.section initial={{ opacity: 0, y: 18 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, margin: '-40px' }} transition={{ duration: 0.45, ease: EASE_OUT }} className="rounded-xl panel-hard bg-[var(--surface)] p-6 space-y-4">
         <div className="border-b border-[var(--rule)] pb-3">
           <h2 className="font-display text-xl font-bold text-[var(--ink)]">Decision &amp; Routing Engine</h2>
           <p className="text-xs text-[var(--ink-muted)] mt-1">
@@ -364,10 +386,10 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             );
           })}
         </div>
-      </section>
+      </motion.section>
 
       {/* Defaults & Voice */}
-      <section className="rounded-xl panel-hard bg-[var(--surface)] p-6 space-y-5">
+      <motion.section initial={{ opacity: 0, y: 18 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, margin: '-40px' }} transition={{ duration: 0.45, ease: EASE_OUT }} className="rounded-xl panel-hard bg-[var(--surface)] p-6 space-y-5">
         <h2 className="font-display text-xl font-bold text-[var(--ink)] border-b border-[var(--rule)] pb-3">
           Voice &amp; Lesson Defaults
         </h2>
@@ -455,10 +477,10 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             </select>
           </div>
         </div>
-      </section>
+      </motion.section>
 
       {/* Appearance & Accessibility */}
-      <section className="rounded-xl panel-hard bg-[var(--surface)] p-6 space-y-5">
+      <motion.section initial={{ opacity: 0, y: 18 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, margin: '-40px' }} transition={{ duration: 0.45, ease: EASE_OUT }} className="rounded-xl panel-hard bg-[var(--surface)] p-6 space-y-5">
         <h2 className="font-display text-xl font-bold text-[var(--ink)] border-b border-[var(--rule)] pb-3">
           Appearance &amp; Accessibility
         </h2>
@@ -474,13 +496,14 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 key={mode}
                 type="button"
                 onClick={() => onUpdateSettings({ ...settings, theme: mode })}
-                className={`px-3 py-1.5 rounded-md text-xs font-medium capitalize cursor-pointer ${
-                  settings.theme === mode
-                    ? 'bg-[var(--surface)] text-[var(--ink)] shadow-sm'
-                    : 'text-[var(--ink-muted)] hover:text-[var(--ink)]'
+                className={`relative px-3 py-1.5 rounded-md text-xs font-medium capitalize cursor-pointer transition-colors ${
+                  settings.theme === mode ? 'text-[var(--ink)]' : 'text-[var(--ink-muted)] hover:text-[var(--ink)]'
                 }`}
               >
-                {mode}
+                {settings.theme === mode && (
+                  <motion.span layoutId="seg-theme" className="absolute inset-0 rounded-md bg-[var(--surface)] shadow-sm" transition={SPRING_SNAPPY} />
+                )}
+                <span className="relative">{mode}</span>
               </button>
             ))}
           </div>
@@ -501,13 +524,14 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 key={m.id}
                 type="button"
                 onClick={() => onUpdateSettings({ ...settings, motion: m.id })}
-                className={`px-3 py-1.5 rounded-md text-xs font-medium cursor-pointer ${
-                  settings.motion === m.id
-                    ? 'bg-[var(--surface)] text-[var(--ink)] shadow-sm'
-                    : 'text-[var(--ink-muted)] hover:text-[var(--ink)]'
+                className={`relative px-3 py-1.5 rounded-md text-xs font-medium cursor-pointer transition-colors ${
+                  settings.motion === m.id ? 'text-[var(--ink)]' : 'text-[var(--ink-muted)] hover:text-[var(--ink)]'
                 }`}
               >
-                {m.label}
+                {settings.motion === m.id && (
+                  <motion.span layoutId="seg-motion" className="absolute inset-0 rounded-md bg-[var(--surface)] shadow-sm" transition={SPRING_SNAPPY} />
+                )}
+                <span className="relative">{m.label}</span>
               </button>
             ))}
           </div>
@@ -529,21 +553,22 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 key={c.label}
                 type="button"
                 onClick={() => onUpdateSettings({ ...settings, captionScale: c.val })}
-                className={`px-3 py-1.5 rounded-md text-xs font-medium cursor-pointer ${
-                  settings.captionScale === c.val
-                    ? 'bg-[var(--surface)] text-[var(--ink)] shadow-sm'
-                    : 'text-[var(--ink-muted)] hover:text-[var(--ink)]'
+                className={`relative px-3 py-1.5 rounded-md text-xs font-medium cursor-pointer transition-colors ${
+                  settings.captionScale === c.val ? 'text-[var(--ink)]' : 'text-[var(--ink-muted)] hover:text-[var(--ink)]'
                 }`}
               >
-                {c.label}
+                {settings.captionScale === c.val && (
+                  <motion.span layoutId="seg-caption" className="absolute inset-0 rounded-md bg-[var(--surface)] shadow-sm" transition={SPRING_SNAPPY} />
+                )}
+                <span className="relative">{c.label}</span>
               </button>
             ))}
           </div>
         </div>
-      </section>
+      </motion.section>
 
       {/* Data */}
-      <section className="rounded-xl panel-hard bg-[var(--surface)] p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <motion.section initial={{ opacity: 0, y: 18 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, margin: '-40px' }} transition={{ duration: 0.45, ease: EASE_OUT }} className="rounded-xl panel-hard bg-[var(--surface)] p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h2 className="font-display text-base font-bold text-[var(--ink)]">Local Lesson Data</h2>
           <p className="text-xs text-[var(--ink-muted)]">
@@ -560,7 +585,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
         >
           Clear Library
         </button>
-      </section>
+      </motion.section>
     </div>
   );
 };
