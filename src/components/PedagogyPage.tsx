@@ -1,4 +1,6 @@
 import React from 'react';
+import { motion } from 'motion/react';
+import { EASE_OUT } from '../lib/motionKit';
 import { ArrowRight, CheckCircle2, Compass, Eye, MessageSquare, Sparkles } from 'lucide-react';
 import type { AppRoute } from './TopBar';
 
@@ -10,7 +12,7 @@ interface PedagogyPageProps {
 export const PedagogyPage: React.FC<PedagogyPageProps> = ({ onNavigate, onLaunchCurated }) => {
   return (
     <div className="mx-auto max-w-[1160px] px-6 py-12 space-y-16">
-      <header className="space-y-4 max-w-3xl">
+      <motion.header initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.45, ease: EASE_OUT }} className="space-y-4 max-w-3xl">
         <p className="text-xs font-semibold text-[var(--cobalt)]">How It Works · Visual Pedagogy</p>
         <h1 className="font-display text-3xl md:text-5xl font-bold tracking-tight text-[var(--ink)] leading-[1.1]" style={{ textWrap: 'balance' }}>
           Why a live whiteboard <span className="hl">outperforms</span> walls of text
@@ -18,10 +20,10 @@ export const PedagogyPage: React.FC<PedagogyPageProps> = ({ onNavigate, onLaunch
         <p className="text-base leading-relaxed text-[var(--ink-muted)]">
           Whiteboard Teacher applies cognitive load theory and multimedia signaling—separating planning, spatial geometry, voice pacing, and active misconception coaching into four coordinated stages.
         </p>
-      </header>
+      </motion.header>
 
       {/* Four-Stage Pipeline */}
-      <section className="grid grid-cols-1 md:grid-cols-2 gap-8 border-t border-[var(--rule)] pt-10">
+      <motion.section initial={{ opacity: 0, y: 20 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, margin: '-60px' }} transition={{ duration: 0.5, ease: EASE_OUT }} className="grid grid-cols-1 md:grid-cols-2 gap-8 border-t border-[var(--rule)] pt-10">
         <div className="rounded-xl panel-hard bg-[var(--surface)] p-7 space-y-3">
           <div className="flex items-center justify-between text-xs font-mono text-[var(--ink-muted)]">
             <span>Stage 01</span>
@@ -65,10 +67,10 @@ export const PedagogyPage: React.FC<PedagogyPageProps> = ({ onNavigate, onLaunch
             At the end of a lesson, the Socratic tutor responds to misunderstandings in three measured steps—gentle nudge, focused clue, and a contrasting worked example drawn live on the board.
           </p>
         </div>
-      </section>
+      </motion.section>
 
       {/* Keyboard & Interaction Reference */}
-      <section className="rounded-xl panel-hard bg-[var(--surface)] p-8 space-y-6">
+      <motion.section initial={{ opacity: 0, y: 20 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, margin: '-60px' }} transition={{ duration: 0.5, ease: EASE_OUT }} className="rounded-xl panel-hard bg-[var(--surface)] p-8 space-y-6">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-[var(--rule)] pb-5">
           <div>
             <h2 className="font-display text-2xl font-bold text-[var(--ink)]">Studio Controls &amp; Shortcuts</h2>
@@ -116,10 +118,10 @@ export const PedagogyPage: React.FC<PedagogyPageProps> = ({ onNavigate, onLaunch
             </p>
           </div>
         </div>
-      </section>
+      </motion.section>
 
       {/* Try Showcase Lessons */}
-      <section className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-t border-[var(--rule)] pt-8">
+      <motion.section initial={{ opacity: 0, y: 20 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, margin: '-60px' }} transition={{ duration: 0.5, ease: EASE_OUT }} className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-t border-[var(--rule)] pt-8">
         <div className="space-y-1">
           <h2 className="font-display text-lg font-bold text-[var(--ink)]">See the engine in action</h2>
           <p className="text-sm text-[var(--ink-muted)]">Jump straight into our DSA pointer tracer or Calculus tangent showcase.</p>
@@ -142,7 +144,7 @@ export const PedagogyPage: React.FC<PedagogyPageProps> = ({ onNavigate, onLaunch
             <span>Derivative Secant Demo</span>
           </button>
         </div>
-      </section>
+      </motion.section>
     </div>
   );
 };
