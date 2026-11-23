@@ -436,6 +436,11 @@ export async function routeTopicWithDecisionEngine(params: {
   hasAttachment?: boolean;
 }): Promise<PreflightRoutingDecision> {
   const { topic, gradeLevel, subjectOverride = 'auto', decisionEngine = 'auto', hasAttachment = false } = params;
+  // Free-tier friendly: "auto" uses the local keyword router (0 model calls, no added latency).
+  // The AI router only runs when explicitly chosen in Settings, or with WT_AI_ROUTER=1.
+  if (decisionEngine === 'auto' && process.env.WT_AI_ROUTER !== '1') {
+    return heuristicFallbackRouting(topic, subjectOverride, gradeLevel);
+  }
   const avail = getDecisionAvailability();
 
   const canCallGemini = (decisionEngine === 'auto' || decisionEngine === 'gemini') && avail.geminiDecisions;
