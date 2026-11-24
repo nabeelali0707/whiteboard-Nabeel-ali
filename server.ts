@@ -104,7 +104,16 @@ app.get('/api/config', async (_req, res) => {
     });
   }
 
-  if (!tts.length && process.env.FISH_AUDIO_KEY) tts.push({ id: 'elevenlabs', label: 'Studio Voice', voices: [], langVoices: { en: '', hi: '' } });
+  if (process.env.FISH_AUDIO_KEY) {
+    const enV = process.env.FISH_AUDIO_VOICE_EN || FISH_EN_DEFAULT;
+    const otherV = process.env.FISH_AUDIO_VOICE || FISH_OTHER_DEFAULT;
+    tts.push({
+      id: 'fish',
+      label: 'Fish Audio Voice',
+      voices: [[enV, 'English voice'], ...(otherV !== enV ? ([[otherV, 'Multilingual voice']] as Array<[string, string]>) : [])],
+      langVoices: { en: enV, hi: otherV },
+    });
+  }
 
   res.json({
     llm,
@@ -373,6 +382,9 @@ app.post('/api/decide', async (req, res) => {
   }
 });
 
+const FISH_EN_DEFAULT = '7a1fb7ae8aa04fe1a5f9f63bd247d43b';
+const FISH_OTHER_DEFAULT = '9a9cf47702da476aa4629e2506d4a857';
+
 type TtsOut = { mime: string; audio: string; times: number[] | null };
 
 async function ttsElevenLabs(apiKey: string, text: string, lang: unknown, voice: unknown): Promise<TtsOut> {
@@ -398,10 +410,12 @@ async function ttsElevenLabs(apiKey: string, text: string, lang: unknown, voice:
 }
 
 // Fallback voice (no word timings: the client paces words evenly when `times` is null).
-async function ttsFish(apiKey: string, text: string, lang: unknown): Promise<TtsOut> {
+async function ttsFish(apiKey: string, text: string, lang: unknown, voice?: unknown): Promise<TtsOut> {
   const model = process.env.FISH_AUDIO_MODEL || 's2.1-pro-free';
   const isEn = !lang || String(lang).toLowerCase().startsWith('en');
-  const ref = (isEn && (process.env.FISH_AUDIO_VOICE_EN || '7a1fb7ae8aa04fe1a5f9f63bd247d43b')) || process.env.FISH_AUDIO_VOICE || '9a9cf47702da476aa4629e2506d4a857';
+  const ref =
+    (typeof voice === 'string' && /^[0-9a-f]{32}$/i.test(voice) && voice) ||
+    (isEn ? process.env.FISH_AUDIO_VOICE_EN || FISH_EN_DEFAULT : process.env.FISH_AUDIO_VOICE || FISH_OTHER_DEFAULT);
   const cacheKey = ttsCacheKey('fish', model, ref, text);
   const cached = await getTtsCache(cacheKey).catch(() => null);
   if (cached) return cached as TtsOut;
@@ -432,24 +446,24 @@ app.post('/api/tts', async (req, res) => {
     return;
   }
 
-  let firstErr = '';
-  if (elevenKey) {
+  // The chosen engine goes first, the other one is the fallback.
+  const fishFirst = req.body?.provider === 'fish';
+  const engines: Array<[string, () => Promise<TtsOut>]> = [];
+  if (elevenKey) engines.push(['ElevenLabs', () => ttsElevenLabs(elevenKey, text, lang, fishFirst ? undefined : voice)]);
+  if (fishKey) engines.push(['Fish Audio', () => ttsFish(fishKey, text, lang, fishFirst ? voice : undefined)]);
+  if (fishFirst) engines.reverse();
+
+  const errs: string[] = [];
+  for (const [name, run] of engines) {
     try {
-      res.json(await ttsElevenLabs(elevenKey, text, lang, voice));
+      res.json(await run());
       return;
     } catch (err) {
-      firstErr = err instanceof Error ? err.message : 'ElevenLabs failed';
-      if (fishKey) console.warn(`[tts] ${firstErr}; falling back to Fish Audio`);
+      errs.push(err instanceof Error ? err.message : `${name} failed`);
+      if (engines.length > 1 && errs.length === 1) console.warn(`[tts] ${errs[0]}; trying the other engine`);
     }
   }
-  if (fishKey) {
-    try {
-      res.json(await ttsFish(fishKey, text, lang));
-      return;
-    } catch (err) {
-      firstErr = [firstErr, err instanceof Error ? err.message : 'Fish Audio failed'].filter(Boolean).join('; ');
-    }
-  }
+  const firstErr = errs.join('; ');
   res.status(502).json({ code: 'upstream', message: firstErr || 'TTS request failed.' });
 });
 
