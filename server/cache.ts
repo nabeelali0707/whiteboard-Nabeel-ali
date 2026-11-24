@@ -266,3 +266,22 @@ export async function setTtsCache(key: string, payload: unknown): Promise<void> 
     body: JSON.stringify({ key, payload }),
   });
 }
+
+// Few-shot: 1–2 scenes from the most-replayed saved lessons on the same subject, as a style reference.
+// ponytail: matched by subject, not embeddings; switch to pgvector if examples look off-topic.
+export async function getExampleScenes(subject: string, lang: string, excludeKey?: string): Promise<string[]> {
+  const q = `${TABLE}?routing->>subject=eq.${encodeURIComponent(subject)}&lang=eq.${encodeURIComponent(lang)}${
+    excludeKey ? `&key=neq.${encodeURIComponent(excludeKey)}` : ''
+  }&select=scenes&order=hits.desc&limit=3`;
+  const res = await Promise.race([rest(q), new Promise<null>((r) => setTimeout(() => r(null), 1500))]);
+  if (!res) return [];
+  const rows = (await res.json().catch(() => [])) as Array<{ scenes: Array<Record<string, unknown>> }>;
+  const out: string[] = [];
+  for (const row of rows) {
+    const sc = (row.scenes || []).slice(1).find((s) => Array.isArray(s.draw) && s.draw.length >= 3 && s.draw.length <= 10);
+    const line = sc && JSON.stringify({ say: sc.say, layout: sc.layout, draw: sc.draw });
+    if (line && line.length <= 1800) out.push(line);
+    if (out.length === 2) break;
+  }
+  return out;
+}

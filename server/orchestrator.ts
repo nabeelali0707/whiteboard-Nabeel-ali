@@ -4,6 +4,7 @@ import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
 import {
   buildLessonCacheKey,
   getCachedLesson,
+  getExampleScenes,
   setCachedLesson,
 } from './cache.ts';
 import {
@@ -884,9 +885,13 @@ async function orchestrateLessonGenerationInner(params: {
     });
   };
 
+  const examples = await getExampleScenes(routing.subject, lessonLang, cacheKey);
+  const exampleNote = examples.length
+    ? `\n\nGOOD SCENES from earlier lessons (layout and drawing style only; do not copy their content):\n${examples.join('\n')}`
+    : '';
   await streamModelText({
     cfg: { provider, model, tier, customEndpoint },
-    ...(({ system, user }) => ({ system, prompt: user }))(buildServerLessonPromptParts({
+    ...(({ system, user }) => ({ system, prompt: user + exampleNote }))(buildServerLessonPromptParts({
       topic,
       plan,
       inlinePlan: !plan,

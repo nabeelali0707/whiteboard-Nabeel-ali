@@ -1,7 +1,7 @@
 # TODO
 
 ## Setup
-- [ ] Run `supabase/001_lesson_cache.sql` in the Supabase SQL editor (project efvaiaapthahcwpbbywj). The key in `.env` works; the table `wt_lesson_cache` does not exist yet, so lessons are not saved.
+- [x] Run `supabase/001_lesson_cache.sql` in the Supabase SQL editor (project efvaiaapthahcwpbbywj). The key in `.env` works; the table `wt_lesson_cache` does not exist yet, so lessons are not saved.
 
 ## Video first, extras on demand
 - [x] Generation should produce only the video (scenes). Stop building the study pack inside `orchestrateLessonGeneration` (server/orchestrator.ts). Generate notes, formulas, flashcards and quiz only when the user opens or clicks them (`/api/study-pack` already exists).
@@ -36,13 +36,13 @@ Worth doing, cheapest first:
 - [x] Prompt prefix caching: put the fixed spec first and the topic last, so the Gemini implicit cache can hit (it needs a shared prefix of 4k+ tokens) (server/engineBridge.ts `buildServerLessonPrompt`).
 - [x] Urdu narration: the default `eleven_flash_v2_5` reportedly lacks Urdu. Use `eleven_v3` (or the multilingual model) when lang=ur (server.ts TTS route). Verify on ElevenLabs' models page first.
 - [x] Cache TTS audio by hash(text + voice) in Supabase storage. Replays and cached lessons then skip the TTS call.
-- [ ] Few-shot retrieval: save scenes that pass lint, then put the 2 nearest by topic into the prompt (pgvector). Do this after the cache table exists.
+- [x] Few-shot retrieval: save scenes that pass lint, then put the 2 nearest by topic into the prompt (pgvector). Do this after the cache table exists.
 - [x] Narration coverage check in lint: every key term in `say` should have an element on the board.
 
 Skipped: XGrammar/vLLM (we don't self-host), Napkin API (paid, not hand-drawn), Excalimate/Remotion (we already render in the browser), training SVG models (GPU), and a vision critic on every scene (doubles quota). The NotebookLM report mixes in old models (Claude 3.5, GPT-4o-mini), so I didn't use its pricing.
 
 Follow-ups:
-- [ ] Run `supabase/002_tts_cache.sql` (TTS audio cache table).
-- [ ] Check that `eleven_v3` works with `/with-timestamps`: send one Urdu request.
+- [x] Run `supabase/002_tts_cache.sql` (TTS audio cache table).
+- [ ] Check that `eleven_v3` works with `/with-timestamps`. Blocked: the ElevenLabs key is on the free plan (402 on library voices, and no own voices returned). Add your own voice or upgrade, and set ELEVENLABS_VOICE_EN.
 - [ ] Prompt caching won't hit yet: the fixed prompt is about 1.4k tokens, and Gemini needs 4k+. Always sending all modules would make it hit, but every uncached call would cost more tokens.
 - [ ] Tag "flip side" isn't done in the server-side geometry repair, which has no tag-side concept.
