@@ -274,7 +274,7 @@ export async function streamModelText(params: {
       const decoder = new TextDecoder();
       let sseBuf = '';
       let full = '';
-      for await (const chunk of upstreamRes.body as AsyncIterable<Uint8Array>) {
+      for await (const chunk of upstreamRes.body as unknown as AsyncIterable<Uint8Array>) {
         if (signal.aborted) break;
         sseBuf += decoder.decode(chunk, { stream: true });
         let idx: number;
@@ -334,7 +334,7 @@ export async function streamModelText(params: {
         const dec = new TextDecoder();
         let buf = '';
         let full = '';
-        for await (const chunk of up.body as AsyncIterable<Uint8Array>) {
+        for await (const chunk of up.body as unknown as AsyncIterable<Uint8Array>) {
           if (signal.aborted) break;
           buf += dec.decode(chunk, { stream: true });
           let idx: number;
@@ -380,7 +380,7 @@ export async function streamModelText(params: {
       const dec = new TextDecoder();
       let buf = '';
       let full = '';
-      for await (const chunk of up.body as AsyncIterable<Uint8Array>) {
+      for await (const chunk of up.body as unknown as AsyncIterable<Uint8Array>) {
         if (signal.aborted) break;
         buf += dec.decode(chunk, { stream: true });
         let idx: number;
