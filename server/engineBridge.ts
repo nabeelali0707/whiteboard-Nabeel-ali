@@ -38,6 +38,7 @@ export interface RepairSummary {
   renamed: number;
   removedCount: number;
   remainingErrorCount: number;
+  localFixed?: number;
   remainingErrors: string[];
   repairedByModel?: boolean;
 }
@@ -50,8 +51,9 @@ interface EngineGlobals {
   };
   Lint: {
     lintScene: (
-      sc: { draw?: unknown[] },
-      knownIn?: Map<string, Set<string> | null>
+      sc: { draw?: unknown[]; say?: unknown },
+      knownIn?: Map<string, Set<string> | null>,
+      terms?: string[]
     ) => {
       draw: SceneElement[];
       issues: Array<{ sev: string; code: string; index: number; msg: string }>;
@@ -76,6 +78,7 @@ interface EngineGlobals {
       nudged: number;
       issues: Array<{ type: string; a: string; b?: string }>;
       remainingErrors: Array<{ type: string; a: string; b?: string }>;
+      localFixed: number;
     };
   };
   ICON_NAMES: string;
@@ -273,7 +276,8 @@ ${params.attachmentNote ? `- Ground the lesson directly in the attached image/do
 TOPIC: ${params.topic}`;
 }
 
-export function buildServerLessonPrompt(params: {
+/** Static part first (identical across requests, for Gemini implicit prefix caching), per-request part second. */
+export function buildServerLessonPromptParts(params: {
   topic: string;
   plan: Record<string, unknown> | null;
   /** No separate plan call: ask for the plan as the first output line, then the scenes. */
@@ -282,7 +286,7 @@ export function buildServerLessonPrompt(params: {
   lang: string;
   attachmentNote?: string;
   routing?: PreflightRoutingDecision;
-}): string {
+}): { system: string; user: string } {
   const eng = getEngine();
   const dom = classifyDomains(params.topic, Boolean(params.attachmentNote));
   const mods = new Set(params.routing?.modules || []);
@@ -291,7 +295,6 @@ export function buildServerLessonPrompt(params: {
 
   let prompt = CORE_SPEC + `\n${FREEFORM_SPEC}`;
   if (eng.ICON_NAMES) prompt += `\nAvailable icon names: ${eng.ICON_NAMES}`;
-  if (extras) prompt += `\nTopic-specific icons: ${extras}`;
 
   // Inject ONLY the scoped figure-library grammar modules needed for this topic
   if (hasRouting ? mods.has('flowchart') : dom.workflow) prompt += `\n${WORKFLOW_SEQUENCE_SPEC}`;
@@ -302,6 +305,9 @@ export function buildServerLessonPrompt(params: {
   if (hasRouting ? mods.has('data_charts') : dom.data) prompt += `\n${DATA_SPEC}`;
   if (params.gradeLevel === 'elementary') prompt += `\n${KID_SPEC}`;
 
+  const system = prompt;
+  prompt = '';
+  if (extras) prompt += `\nTopic-specific icons: ${extras}`;
   prompt += `\n\nTOPIC: ${params.topic}\nSubject: ${(params.routing?.subject || 'general').toUpperCase()}\nLanguage: ${LANG_NAMES[params.lang] || 'English'} (set "lang":"${params.lang}" on line 1).\n${GRADE_HINTS[params.gradeLevel] || GRADE_HINTS.high_school}`;
 
   if (params.attachmentNote) {
@@ -338,7 +344,12 @@ Plan rules: 6 to 8 beats (hook first, build the mechanism in the middle, summari
     }
   }
 
-  return prompt;
+  return { system, user: prompt };
+}
+
+export function buildServerLessonPrompt(params: Parameters<typeof buildServerLessonPromptParts>[0]): string {
+  const { system, user } = buildServerLessonPromptParts(params);
+  return system + user;
 }
 
 export function buildRepairScenePrompt(params: {
@@ -411,6 +422,7 @@ export function repairSceneWithEngine(params: {
   isFirst: boolean;
   knownBefore: Map<string, Set<string> | null>;
   priorDraws: SceneElement[];
+  terms?: string[];
 }): {
   scene: SceneRecord;
   knownAfter: Map<string, Set<string> | null>;
@@ -439,7 +451,9 @@ export function repairSceneWithEngine(params: {
   const effectivePrior = clear ? [] : params.priorDraws;
 
   // Run lint verification first (renames invalid ids, reorders forward refs, strips broken nodes)
-  const lintRes = eng.Lint.lintScene({ draw: arrangedInitial }, effectiveKnown);
+  const lintRes = eng.Lint.lintScene({ draw: arrangedInitial, say: params.rawScene.say }, effectiveKnown, params.terms);
+  const uncovered = lintRes.issues.filter((i) => i.code === 'uncovered_term');
+  if (uncovered.length) console.log(`[lint] ${uncovered.length} spoken term(s) not drawn:`, uncovered.map((i) => i.msg).join('; '));
   const lintErrList = eng.Lint.describe(lintRes);
 
   // Check crowding limit when continuing on non-clear scenes
@@ -511,6 +525,7 @@ export function repairSceneWithEngine(params: {
       renamed: lintRes.renamed,
       removedCount: lintRes.removed.length,
       remainingErrorCount: geo.remainingErrors.length,
+      localFixed: geo.localFixed,
       remainingErrors: remainingErrorMsgs,
     },
   };

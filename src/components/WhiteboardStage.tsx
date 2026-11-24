@@ -224,7 +224,7 @@ export const WhiteboardStage: React.FC<WhiteboardStageProps> = ({
           const r = await fetch('/api/tts', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ provider: 'elevenlabs', voice: ttsVoice, text }),
+            body: JSON.stringify({ provider: 'elevenlabs', voice: ttsVoice, text, lang }),
           });
           if (r.ok) {
             const data = (await r.json()) as { mime: string; audio: string; times?: number[] };

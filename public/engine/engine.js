@@ -108,9 +108,11 @@ function elbow(a,b,owners,target){const vert=Math.abs(b[1]-a[1])>=Math.abs(b[0]-
   return null}
 function labelFree(r,own,skip){return within(r,BOARD)&&!own.some(p=>inRect(p,r))&&!items.some(i=>!skip.includes(i)&&(i.kind==='line'?i.pts.some(p=>inRect(p,r)):hit(r,i.box)))}
 // what stops E sitting here: text never on text or lines; shapes may only overlap by fully containing or sitting inside
+// only open shapes hold things: a pill inside a table's or chart's box sits on its cells
+const CONTAINERS=new Set(['box','circle','ellipse','group']);   // same list as isContainer in layout.js
 function blockers(E,dx,dy){const out=[],U=shift(E.u,dx,dy),T=E.t.map(r=>shift(r,dx,dy));
   for(const i of items){let bad=T.some(r=>i.kind==='line'?(!E.shape&&i.pts.some(p=>inRect(p,r))):i.kind==='text'&&hit(r,i.box,2));
-    if(!bad&&i.kind==='shape')bad=hit(U,i.box,3)&&(E.ds||i.ds||(!within(U,i.box)&&!(E.shape&&within(i.box,U))));   // nesting is fine for boxes, never for a data structure (its box is not a container)
+    if(!bad&&i.kind==='shape')bad=hit(U,i.box,3)&&(E.ds||i.ds||(!(within(U,i.box)&&CONTAINERS.has(i.E.src&&i.E.src.t))&&!(E.shape&&within(i.box,U))));   // nesting is fine for boxes, never for a data structure (its box is not a container)
     // a label that merely sits inside a box is fine, but tags (annotations of the drawing) and their leader lines never end up under a new shape
     const isTag=i.E.src&&i.E.src.t==='tag'&&i.E!==E;
     if(!bad&&i.kind==='text'&&E.shape)bad=hit(U,i.box,2)&&(!within(i.box,U)||isTag);
@@ -358,18 +360,24 @@ function buildEl(el){
   if(t==='tag'){const T=refPt(el.to,null)||refPt(el.at,[480,280]),str=String(el.text||el.label||'').slice(0,24);if(!str){E.g.remove();return null}
     // a label with a leader line to one part of a drawing; the text goes in the first free spot near where it was asked for
     const hh=20,want=refPt(el.at,null)||[T[0]+2.2*CELL,T[1]-1.2*CELL];
-    let size=28,tw=textW(str,size),P=null;
+    let size=28,tw=textW(str,size),P=null,best=null;
     // the leader line must not cut through other text (sampled along T..label, skipping the end sitting on the part)
     const lineClear=(p,w)=>{for(let u=.12;u<=1;u+=.08){const q=[T[0]+(p[0]-T[0])*u,T[1]+(p[1]-T[1])*u];
       if(items.some(i=>i.kind==='text'&&inRect(q,i.box,3)&&!(q[0]>p[0]-w/2-8&&q[0]<p[0]+w/2+8&&q[1]>p[1]-hh-6&&q[1]<p[1]+hh+6)))return false}return true};
     for(const fs of[28,24,20]){size=fs;tw=textW(str,size);
-      const box=p=>[p[0]-tw/2-6,p[1]-hh,p[0]+tw/2+6,p[1]+hh],cands=[want];
+      const box=p=>[p[0]-tw/2-6,p[1]-hh,p[0]+tw/2+6,p[1]+hh];
+      // 8 anchors (N..NW) around the target, cheapest first: overlap area with placed boxes + lines crossed + leader crossings + off-board area; explicit coordinates win when free
+      const cost=p=>{const b=box(p),ar=(b[2]-b[0])*(b[3]-b[1]);let c=ar-Math.max(0,Math.min(b[2],BOARD[2])-Math.max(b[0],BOARD[0]))*Math.max(0,Math.min(b[3],BOARD[3])-Math.max(b[1],BOARD[1]));
+        for(const i of items){if(i.kind==='line')c+=60*i.pts.filter(q=>inRect(q,b)).length;else c+=Math.max(0,Math.min(b[2],i.box[2])-Math.max(b[0],i.box[0]))*Math.max(0,Math.min(b[3],i.box[3])-Math.max(b[1],i.box[1]))}
+        for(let u=.12;u<=1;u+=.08){const q=[T[0]+(p[0]-T[0])*u,T[1]+(p[1]-T[1])*u];if(!inRect(q,b)&&items.some(i=>i.kind==='line'&&i.pts.some(m=>Math.hypot(m[0]-q[0],m[1]-q[1])<4)))c+=300}
+        return c};
+      const ring8=[[0,-1],[1,-1],[1,0],[1,1],[0,1],[-1,1],[-1,0],[-1,-1]].map(d=>[T[0]+d[0]*(tw/2+6+14),T[1]+d[1]*(hh+14)]).sort((m,n)=>cost(m)-cost(n)),cands=el.at&&refPt(el.at,null)?[want]:[];cands.push(...ring8);if(fs===20)best=ring8[0];
       for(const d of[1.2,1.6,2.1,2.8,3.6,4.5])for(let k=0;k<12;k++){const ang=-Math.PI/2+k*Math.PI/6;cands.push([T[0]+Math.cos(ang)*d*CELL,T[1]+Math.sin(ang)*d*CELL*.75])}
       const grid=[];for(let y=36;y<H-30;y+=28)for(let x=tw/2+16;x<W-tw/2-16;x+=40)grid.push([x,y]);
       grid.sort((m,n)=>Math.hypot(m[0]-T[0],m[1]-T[1])-Math.hypot(n[0]-T[0],n[1]-T[1]));cands.push(...grid);
       P=cands.find(p=>labelFree(box(p),[],[])&&lineClear(p,tw)&&!inRect(T,box(p),4));
       if(P)break}
-    if(!P){size=20;tw=textW(str,size);P=want}
+    if(!P){size=20;tw=textW(str,size);P=best||want}
     P=[clamp(P[0],tw/2+14,W-tw/2-14),clamp(P[1],28,H-22)];
     const v=[T[0]-P[0],T[1]-P[1]],k=Math.min((tw/2+8)/(Math.abs(v[0])||1e-6),(hh+4)/(Math.abs(v[1])||1e-6)),st=[P[0]+v[0]*Math.min(k,1),P[1]+v[1]*Math.min(k,1)];E.center=P;
     addPath(E,`M${PT(T)} l0.1 0`,color,{w:10});   // the dot on the part

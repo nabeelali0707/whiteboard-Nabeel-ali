@@ -26,3 +26,23 @@
 - [x] Figure text renders too small when a figure is scaled down. Enlarge the figure so its smallest text is at least 20px.
 - [x] Long titles wrap onto two huge lines (Orthogonal Matrices scene 2). Shrink to one line first, and wrap only below size `m`.
 - [x] Graph basis-vector labels overlap the origin (Orthogonal Matrices scene 2). Offset point and vector labels away from the axes.
+
+## From ReasearchAnswers.txt (checked against the code, 2026-11-24)
+Already done: scenes stream and playback starts on scene 1; ElevenLabs uses `/with-timestamps`; browser voice uses `onboundary`; scene calls use `responseSchema`; the plan is inlined in the lesson stream; the plotter has no `eval`/`new Function`.
+
+Worth doing, cheapest first:
+- [x] Fix locally before calling the model to repair: when lint finds overlap, try shrink → next free grid span → flip label side, and only send the scene back to the model if it is still broken. This means fewer repair calls, so it is faster and uses less quota (server/orchestrator.ts `repairSceneWithEngine`).
+- [x] Label placement by candidates: try 8 anchors around each tag/pill target and pick the one with the least overlap. Shapes, lines and table cells count as obstacles (public/engine/engine.js tag placement).
+- [x] Prompt prefix caching: put the fixed spec first and the topic last, so the Gemini implicit cache can hit (it needs a shared prefix of 4k+ tokens) (server/engineBridge.ts `buildServerLessonPrompt`).
+- [x] Urdu narration: the default `eleven_flash_v2_5` reportedly lacks Urdu. Use `eleven_v3` (or the multilingual model) when lang=ur (server.ts TTS route). Verify on ElevenLabs' models page first.
+- [x] Cache TTS audio by hash(text + voice) in Supabase storage. Replays and cached lessons then skip the TTS call.
+- [ ] Few-shot retrieval: save scenes that pass lint, then put the 2 nearest by topic into the prompt (pgvector). Do this after the cache table exists.
+- [x] Narration coverage check in lint: every key term in `say` should have an element on the board.
+
+Skipped: XGrammar/vLLM (we don't self-host), Napkin API (paid, not hand-drawn), Excalimate/Remotion (we already render in the browser), training SVG models (GPU), and a vision critic on every scene (doubles quota). The NotebookLM report mixes in old models (Claude 3.5, GPT-4o-mini), so I didn't use its pricing.
+
+Follow-ups:
+- [ ] Run `supabase/002_tts_cache.sql` (TTS audio cache table).
+- [ ] Check that `eleven_v3` works with `/with-timestamps`: send one Urdu request.
+- [ ] Prompt caching won't hit yet: the fixed prompt is about 1.4k tokens, and Gemini needs 4k+. Always sending all modules would make it hit, but every uncached call would cost more tokens.
+- [ ] Tag "flip side" isn't done in the server-side geometry repair, which has no tag-side concept.

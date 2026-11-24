@@ -236,3 +236,33 @@ export async function clearLessonCache(): Promise<{ cleared: number }> {
   const res = await rest(`${TABLE}?key=not.is.null`, { method: 'DELETE', headers: { Prefer: 'return=representation' } });
   return { cleared: res ? ((await res.json()) as unknown[]).length : 0 };
 }
+
+// TTS audio cache: memory LRU, then Supabase table wt_tts_cache (supabase/002_tts_cache.sql). Fails open.
+const ttsMem = new Map<string, unknown>();
+const TTS_MEM_MAX = 200;
+export const ttsCacheKey = (...parts: string[]) => crypto.createHash('sha256').update(parts.join('\u0000')).digest('hex');
+
+export async function getTtsCache(key: string): Promise<unknown | null> {
+  const hit = ttsMem.get(key);
+  if (hit) {
+    ttsMem.delete(key);
+    ttsMem.set(key, hit);
+    return hit;
+  }
+  const res = await rest(`wt_tts_cache?key=eq.${key}&select=payload&limit=1`);
+  const row = res ? ((await res.json().catch(() => [])) as Array<{ payload: unknown }>)[0] : null;
+  if (!row?.payload) return null;
+  ttsMem.set(key, row.payload);
+  return row.payload;
+}
+
+export async function setTtsCache(key: string, payload: unknown): Promise<void> {
+  ttsMem.delete(key);
+  ttsMem.set(key, payload);
+  if (ttsMem.size > TTS_MEM_MAX) ttsMem.delete(ttsMem.keys().next().value as string);
+  await rest('wt_tts_cache?on_conflict=key', {
+    method: 'POST',
+    headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
+    body: JSON.stringify({ key, payload }),
+  });
+}

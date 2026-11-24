@@ -2,7 +2,7 @@ import 'dotenv/config';
 import express from 'express';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { clearLessonCache, getCacheStats } from './server/cache.ts';
+import { clearLessonCache, getCacheStats, getTtsCache, setTtsCache, ttsCacheKey } from './server/cache.ts';
 import {
   evaluateUnifiedDecision,
   getDecisionAvailability,
@@ -378,16 +378,24 @@ app.post('/api/tts', async (req, res) => {
     return;
   }
 
-  const { voice, text } = req.body || {};
+  const { voice, text, lang } = req.body || {};
   if (typeof text !== 'string' || !text.trim() || text.length > 2000) {
     res.status(400).json({ code: 'bad_request', message: 'Invalid TTS text.' });
     return;
   }
 
   const voiceId = String(voice || process.env.ELEVENLABS_VOICE_EN || '21m00Tcm4TlvDq8ikWAM');
-  const modelId = process.env.ELEVENLABS_MODEL || 'eleven_flash_v2_5';
+  // Verified at elevenlabs.io/docs/overview/models: Urdu is only in eleven_v3 (not flash_v2_5 / multilingual_v2).
+  const modelId = process.env.ELEVENLABS_MODEL || (String(lang || '').toLowerCase().startsWith('ur') ? 'eleven_v3' : 'eleven_flash_v2_5');
+  const cacheKey = ttsCacheKey('elevenlabs', modelId, voiceId, text);
 
   try {
+    const cached = await getTtsCache(cacheKey).catch(() => null);
+    if (cached) {
+      res.json(cached);
+      return;
+    }
+
     const up = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(voiceId)}/with-timestamps`, {
       method: 'POST',
       headers: {
@@ -407,11 +415,13 @@ app.post('/api/tts', async (req, res) => {
       audio_base64?: string;
       alignment?: { character_start_times_seconds?: number[] };
     };
-    res.json({
+    const out = {
       mime: 'audio/mpeg',
       audio: data.audio_base64 || '',
       times: data.alignment?.character_start_times_seconds || null,
-    });
+    };
+    if (out.audio) void setTtsCache(cacheKey, out).catch(() => {});
+    res.json(out);
   } catch (err) {
     const message = err instanceof Error ? err.message : 'TTS request failed.';
     res.status(502).json({ code: 'upstream', message });
