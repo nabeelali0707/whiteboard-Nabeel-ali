@@ -398,9 +398,10 @@ async function ttsElevenLabs(apiKey: string, text: string, lang: unknown, voice:
 }
 
 // Fallback voice (no word timings: the client paces words evenly when `times` is null).
-async function ttsFish(apiKey: string, text: string): Promise<TtsOut> {
+async function ttsFish(apiKey: string, text: string, lang: unknown): Promise<TtsOut> {
   const model = process.env.FISH_AUDIO_MODEL || 's2.1-pro-free';
-  const ref = process.env.FISH_AUDIO_VOICE || '9a9cf47702da476aa4629e2506d4a857';
+  const isEn = !lang || String(lang).toLowerCase().startsWith('en');
+  const ref = (isEn && (process.env.FISH_AUDIO_VOICE_EN || '7a1fb7ae8aa04fe1a5f9f63bd247d43b')) || process.env.FISH_AUDIO_VOICE || '9a9cf47702da476aa4629e2506d4a857';
   const cacheKey = ttsCacheKey('fish', model, ref, text);
   const cached = await getTtsCache(cacheKey).catch(() => null);
   if (cached) return cached as TtsOut;
@@ -443,7 +444,7 @@ app.post('/api/tts', async (req, res) => {
   }
   if (fishKey) {
     try {
-      res.json(await ttsFish(fishKey, text));
+      res.json(await ttsFish(fishKey, text, lang));
       return;
     } catch (err) {
       firstErr = [firstErr, err instanceof Error ? err.message : 'Fish Audio failed'].filter(Boolean).join('; ');
