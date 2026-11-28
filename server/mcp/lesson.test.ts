@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { buildLesson } from './lesson.ts';
 import { whiteboardGuide } from './guide.ts';
 import { FIXTURES } from '../../widget/fixtures.ts';
+import { BoardStore } from './store.ts';
 
 const title = { t: 'text', text: 'Photosynthesis', at: 'title', size: 'xl' };
 
@@ -63,4 +64,27 @@ test('the five test topics keep every element', () => {
     assert.deepEqual(built.problems, [], name);
     built.lesson.scenes.forEach((s, i) => assert.equal(s.draw.length, args.scenes[i].draw.length, `${name} scene ${i + 1}`));
   }
+});
+
+test('continuing a board reports only the new scenes', () => {
+  const first = { say: 'a', draw: [{ t: 'box', id: 'leaf', at: 'B3:D4', label: 'Leaf' }, { t: 'hologram' }] };
+  const more = { say: 'b', clear: false, draw: [{ t: 'tag', to: 'leaf', text: 'Here' }] };
+  const built = buildLesson({ title: 'x', scenes: [first, more] }, { from: 1, max: 30 });
+  assert.deepEqual(built.problems, []);
+  assert.equal(built.unusable, false);
+  assert.equal(built.lesson.scenes.length, 2);
+  assert.equal(built.lesson.scenes[1].draw.length, 1); // the tag found the box from the earlier scene
+});
+
+test('boards expire and the oldest is dropped when full', () => {
+  let t = 0;
+  const store = new BoardStore(2, 100, () => t);
+  const board = { title: 't', lang: 'en', scenes: [] };
+  const a = store.save(board);
+  const b = store.save(board);
+  const c = store.save(board);
+  assert.equal(store.get(a), undefined);
+  assert.ok(store.get(b));
+  t = 101;
+  assert.equal(store.get(c), undefined);
 });
