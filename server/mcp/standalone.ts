@@ -10,6 +10,7 @@ const app = express();
 app.disable('x-powered-by');
 app.use(express.json({ limit: '1mb' }));
 mountMcp(app);
+app.get('/healthz', (_req, res) => void res.send('ok'));
 
 const port = Number(process.env.MCP_PORT || process.env.PORT || 3200);
 const host = process.env.MCP_HOST || '127.0.0.1';

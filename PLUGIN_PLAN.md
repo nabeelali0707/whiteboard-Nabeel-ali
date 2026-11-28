@@ -1,6 +1,6 @@
 # Whiteboard Teacher inside ChatGPT and Claude: audit and plan
 
-Status: **approved; phase 1 in progress** on branch `feature/mcp-app`. See the status tables at the end.
+Status: **approved; phases 1 and 2 built, awaiting testing in the hosts** on branch `feature/mcp-app`. See the status tables at the end.
 
 ## 1. The idea, in one paragraph
 
@@ -199,3 +199,19 @@ not the website or Gemini endpoints. Then tunnel only that port (`cloudflared tu
 | 9. Five topics | Rendered locally from hand-written scenes (`widget/fixtures.ts`). **Not yet tested with scenes written by ChatGPT or Claude** |
 
 Local check of one topic: `/mcp/test-host?topic=engine|rag|parabola|photosynthesis|binary` on the dev server.
+
+## Phase 2 status
+
+| Step | State |
+|---|---|
+| 10. Click a drawing to ask about it | Done: a button appears, and the message is sent only when pressed |
+| 11. `continue_lesson` | Done. Boards live in memory for 6 hours. A host shows the continued board as a new widget |
+| 12. `quiz_me` with results sent back | Done |
+| 13. `generate_lesson` (Gemini fallback) | **Not built.** Wait to see whether host models write good scenes. The server has no sign-in, so it would let anyone spend the Gemini quota |
+
+All tested in the local test host only (`?topic=quiz`, `?topic=continue`).
+
+## Phase 3 and 4
+
+- Phase 3 (accounts, learner profile, Supabase) is not started: it needs a sign-in provider and a Supabase project.
+- Phase 4 is prepared but not done: see `DEPLOY.md` and the draft `PRIVACY.md`.

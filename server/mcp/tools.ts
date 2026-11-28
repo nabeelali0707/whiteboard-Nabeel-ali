@@ -9,6 +9,8 @@ import { BoardStore } from './store.ts';
 
 /** Scenes one board may hold across draw_lesson and every continue_lesson. */
 const MAX_BOARD_SCENES = 30;
+/** Size of the scenes one board may hold, so stored boards cannot exhaust a public server's memory. */
+const MAX_BOARD_CHARS = 60_000;
 
 const boards = new BoardStore();
 
@@ -66,6 +68,9 @@ const fail = (text: string) => ({ isError: true, content: [{ type: 'text' as con
 
 /** Checks the scenes, remembers the board and describes the result to the model. */
 function showBoard(input: { title: string; lang?: string; scenes: Array<Record<string, unknown>> }, startAt: number, id?: string) {
+  if (JSON.stringify(input.scenes).length > MAX_BOARD_CHARS) {
+    return fail('That lesson is too large. Use fewer, simpler scenes (draw_lesson starts a fresh board).');
+  }
   const { lesson, problems, unusable } = buildLesson(input, { from: startAt, max: MAX_BOARD_SCENES });
   if (unusable) {
     const why = problems.join('\n') || 'no drawable elements';
