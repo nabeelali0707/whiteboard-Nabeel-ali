@@ -172,7 +172,7 @@ The website keeps working unchanged.
 | 2. `draw_lesson` tool returning the sample lesson + widget (`ui://whiteboard/player.html`) | Done |
 | 3. Widget: engine + player in one HTML page, fonts allowed by CSP, auto-resize | Done |
 | 3b. Local test host (`/mcp/test-host`) using the official `app-bridge`, the same protocol ChatGPT and Claude use | Done: the lesson plays in a sandboxed iframe |
-| 4. Test inside the real ChatGPT and Claude | Waiting: needs a public HTTPS URL and you adding the connector |
+| 4. Test inside the real ChatGPT and Claude | Public URL via restricted tunnel works; waiting for you to add the connector |
 
 ### How to try it locally
 1. `bun run build:widget` (bundles the player and the test host)
@@ -181,7 +181,8 @@ The website keeps working unchanged.
 4. `http://localhost:3000/mcp/widget?demo` shows the widget alone with the sample lesson
 
 ### How to try it in ChatGPT / Claude
-Both need the server on a public HTTPS URL. For a quick test, use a tunnel (for example `cloudflared tunnel --url http://localhost:3000`).
+Both need the server on a public HTTPS URL. Run the MCP-only server (`bun run mcp`, port 3200), which exposes just `/mcp` and the widget page,
+not the website or Gemini endpoints. Then tunnel only that port (`cloudflared tunnel --url http://127.0.0.1:3200`).
 - **ChatGPT:** Settings → Apps → Advanced → Developer mode on → Create app → paste `https://<tunnel>/mcp`.
 - **Claude (claude.ai or Desktop):** Settings → Connectors → Add custom connector → paste `https://<tunnel>/mcp`.
 - Then ask: "Draw me a whiteboard lesson about how an electric motor works."
