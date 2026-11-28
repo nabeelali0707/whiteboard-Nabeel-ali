@@ -88,3 +88,9 @@ test('boards expire and the oldest is dropped when full', () => {
   t = 101;
   assert.equal(store.get(c), undefined);
 });
+
+test('a long label that wraps does not push its neighbour out of the row', () => {
+  const { lesson } = buildLesson(FIXTURES.rag);
+  const rows = lesson.scenes[3].draw.filter((e) => e.t === 'box').map((e) => (e.at as number[])[1]);
+  assert.ok(Math.max(...rows) - Math.min(...rows) < 0.5, rows.join());
+});

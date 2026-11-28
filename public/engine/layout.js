@@ -147,6 +147,9 @@ const Layout=(function(){
   /* Pure geometry estimator for server-side verification & nudging (matches engine.js 80px cell grid). */
   const CELL=80,FONT_PX={s:26,m:34,l:46,xl:64},CLAMP=(v,a,b)=>Math.min(b,Math.max(a,v));
   const pxAt=(a,def=[480,280])=>Array.isArray(a)&&a.length>=2&&Number.isFinite(+a[0])&&Number.isFinite(+a[1])?[CLAMP(+a[0],.2,11.8)*CELL,CLAMP(+a[1],.2,6.8)*CELL]:def;
+  /* characters on the widest line of a shape label: engine.js wraps a long one onto two balanced lines when the box is tall enough */
+  function labelChars(s,w,h){const words=s.split(' ');if(words.length<2||h<82||s.length*18+36<=w)return s.length;
+    let best=s.length;for(let i=1;i<words.length;i++)best=Math.min(best,Math.max(words.slice(0,i).join(' ').length,words.slice(i).join(' ').length));return best}
   function estimateSceneBoxes(draw,centersIn=new Map(),idPrefix='el'){
     const centers=new Map(centersIn),out=[];
     draw.forEach((e,idx)=>{
@@ -184,7 +187,7 @@ const Layout=(function(){
         h=lines*fs*1.25;isTitle=fs>=46&&c[1]<140;
       }else if(e.t==='box'){
         w=CLAMP(+e.w||2,.4,11)*CELL;h=CLAMP(+e.h||1.2,.4,6.5)*CELL;
-        if(e.label)w=Math.max(w,Math.min(11*CELL,String(e.label).length*18+36));
+        if(e.label)w=Math.max(w,Math.min(11*CELL,labelChars(String(e.label),w,h)*18+36));
         fs=w<150?30:34;
       }else if(e.t==='circle'){
         const r=CLAMP(+e.r||1,.3,3.5)*CELL;w=r*2;h=r*2;fs=28;
