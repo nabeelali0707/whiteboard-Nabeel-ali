@@ -77,6 +77,7 @@ async function showScene(i: number, animate: boolean) {
   E.S.idx = i;
   const scene = scenes[i];
   ui.caption.textContent = scene.say || '';
+  fitHeight();
   for (const el of scene.draw || []) {
     if (tok !== token) return;
     await E.drawEl(el, tok, !animate);
@@ -138,6 +139,18 @@ app.addEventListener('toolresult', (params) => {
   }
   loadLesson((params as { structuredContent?: unknown }).structuredContent);
 });
+// Chat columns are wide, so a board sized by width alone pushes the captions and buttons out of view.
+// Keep the whole widget within WIDGET_HEIGHT, or less if the host allows less.
+const WIDGET_HEIGHT = 500;
+function fitHeight() {
+  const dims = app.getHostContext()?.containerDimensions as { height?: number; maxHeight?: number } | undefined;
+  const limit = Math.min(WIDGET_HEIGHT, dims?.height || dims?.maxHeight || WIDGET_HEIGHT);
+  const stage = document.querySelector<HTMLElement>('.stage')!;
+  const chrome = document.querySelector<HTMLElement>('.wrap')!.offsetHeight - stage.offsetHeight;
+  document.documentElement.style.setProperty('--stage-max', `${Math.max(180, limit - chrome)}px`);
+}
+app.addEventListener('hostcontextchanged', fitHeight);
+
 // Standalone preview (opened directly in a browser, not inside a chat): ?demo plays the built-in sample.
 const demo = new URLSearchParams(location.search).has('demo');
 if (demo) {
@@ -148,7 +161,7 @@ if (demo) {
 }
 // Only a page embedded by a chat app has a host to talk to.
 if (window.parent !== window) {
-  app.connect().catch(() => {
+  app.connect().then(fitHeight, () => {
     if (!lesson) setStatus('Could not connect to the chat app.');
   });
 }

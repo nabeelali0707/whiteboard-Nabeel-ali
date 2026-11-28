@@ -25,7 +25,7 @@ html,body{margin:0;background:transparent;font-family:"Plus Jakarta Sans",system
 .wrap{border:2px solid var(--edge);border-radius:14px;overflow:hidden;background:var(--paper)}
 .bar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 14px;border-bottom:2px solid var(--edge);font-size:13px}
 .bar b{font-weight:700}.muted{color:var(--muted);font-variant-numeric:tabular-nums}
-.stage{position:relative;background:#fff;aspect-ratio:960/560}
+.stage{position:relative;width:100%;background:#fff;aspect-ratio:960/560;max-height:var(--stage-max,360px)}
 svg{display:block;width:100%;height:100%}
 .status{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:#F7F5EFee;font-weight:700}
 .status[hidden]{display:none}
