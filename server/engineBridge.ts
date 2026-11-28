@@ -166,10 +166,10 @@ PRIMITIVES (colors: ink, blue, red, green, orange, purple):
 - Connectors & Control: {"t":"arrow","from":"a","to":"b","label":"next","curve":0.3,"flow":true}, {"t":"highlight","target":"sys.core","pulse":true}, {"t":"move","target":"sys","to":"right","ms":1400}, {"t":"zoom","target":"sys.core","k":1.5}, {"t":"animate","target":"sys","anim":"pulse"}, {"t":"erase","target":"a"}.
 - Waves & Icons: {"t":"wave","w":4.5,"amp":0.5,"cycles":5,"label":"Signal","arrow":true}, {"t":"icon","name":"atom","size":2.4,"id":"at1","label":"Atom"}.`;
 
-const FREEFORM_SPEC = `FREE-FORM DRAWING (always available): the figure types below are shortcuts, NOT the only option. For anything they do not cover (engines, machines, organs, apparatus, maps, scenes) draw it yourself with {"t":"group"} using custom "path" parts (pistons, crankshafts, valves, cylinders, pipes, gears...) plus circles, rects, lines and short text parts. Build the object from several named parts so you can tag/highlight them, and use several groups side by side if needed.
+export const FREEFORM_SPEC = `FREE-FORM DRAWING (always available): the figure types below are shortcuts, NOT the only option. For anything they do not cover (engines, machines, organs, apparatus, maps, scenes) draw it yourself with {"t":"group"} using custom "path" parts (pistons, crankshafts, valves, cylinders, pipes, gears...) plus circles, rects, lines and short text parts. Build the object from several named parts so you can tag/highlight them, and use several groups side by side if needed.
 PLACEMENT GRID (only you see it): the board is columns A-L by rows 1-7. Set "at" to a cell ("D3") or a span ("B2:E5"); the element is sized to fit its span. Row 1 is the title row. Give each element its own span and leave one empty cell between neighbours. Elements kept with clear:false keep their cells, so never reuse a span that an earlier scene still occupies.`;
 
-const DS_SPEC = `COMPUTER SCIENCE & CODE TRACES:
+export const DS_SPEC = `COMPUTER SCIENCE & CODE TRACES:
 - Interactive Code Trace Card (update "mark" across beats with reuse of id to animate stepping through lines!):
   {"t":"code","id":"prog","at":"left","lines":["lo, hi = 0, len(a)-1","while lo <= hi:","  mid = (lo+hi)//2","  if a[mid] == x: return mid"],"mark":2}
 - Live Data Structures:
@@ -180,13 +180,13 @@ const DS_SPEC = `COMPUTER SCIENCE & CODE TRACES:
   {"t":"stack","at":"left","items":["fn()","main()"],"hl":[0]} and {"t":"queue","at":"right","items":["req1","req2"]}
   {"t":"net","at":"center","nodes":["A","B","C","D"],"edges":[["A","B",4],["A","C",2],["B","D",1]],"directed":true,"hl":["A"],"r":2.1}`;
 
-const WORKFLOW_SEQUENCE_SPEC = `FLOWCHARTS & SEQUENCE DIAGRAMS:
+export const WORKFLOW_SEQUENCE_SPEC = `FLOWCHARTS & SEQUENCE DIAGRAMS:
 - Structured Flowchart (auto-arranged nodes & edges with named node anchors!):
   {"t":"flowchart","id":"fl1","at":"center","size":4.8,"dir":"row","nodes":[{"id":"in","label":"Input","kind":"start","c":"blue"},{"id":"chk","label":"Valid?","kind":"decision","c":"orange"},{"id":"ok","label":"Save","kind":"process","c":"green"}],"edges":[["in","chk"],["chk","ok","yes"]]}
 - Sequence Lifelines Diagram:
   {"t":"sequence","id":"sq1","at":"center","size":4.8,"actors":["Client","API","DB"],"messages":[{"from":"Client","to":"API","label":"POST /auth"},{"from":"API","to":"DB","label":"query user"},{"from":"DB","to":"API","label":"row","dashed":true}]}`;
 
-const MATH_GEOMETRY_SPEC = `MATHEMATICS, TYPESETTING & GEOMETRIC CONSTRUCTIONS:
+export const MATH_GEOMETRY_SPEC = `MATHEMATICS, TYPESETTING & GEOMETRIC CONSTRUCTIONS:
 - Clean Mathematical Typesetting Card (stacked fractions & radicals):
   {"t":"formula","id":"f1","at":"right","size":4,"rows":[{"lhs":"x","num":"-b ± √Δ","den":"2a"},{"lhs":"Δ","expr":"b² - 4ac"}],"hl":0}
 - Geometric Constructions ("triangle","right_triangle","circle_tangent","parallel_transversal"):
@@ -198,7 +198,7 @@ const MATH_GEOMETRY_SPEC = `MATHEMATICS, TYPESETTING & GEOMETRIC CONSTRUCTIONS:
   {"t":"numberline","at":"center","min":-3,"max":4,"step":1,"marks":[{"value":2,"label":"root"}]}
   {"t":"angle","at":[5,4],"deg":[0,55],"label":"θ = 55°"}`;
 
-const CHEMISTRY_CIRCUIT_SPEC = `CHEMISTRY STRUCTURES & ELECTRICAL CIRCUITS:
+export const CHEMISTRY_CIRCUIT_SPEC = `CHEMISTRY STRUCTURES & ELECTRICAL CIRCUITS:
 - Molecular Ring / Substituents ("benzene","hexane","pentane","cyclohexane"):
   {"t":"chemistry","id":"mol1","at":"center","size":3.8,"kind":"ring","ring":"benzene","subs":[{"pos":0,"label":"OH"},{"pos":3,"label":"NO₂"}]}
 - Molecular Bond Chain ("chain") & Reaction Scheme ("reaction"):
@@ -207,12 +207,12 @@ const CHEMISTRY_CIRCUIT_SPEC = `CHEMISTRY STRUCTURES & ELECTRICAL CIRCUITS:
 - Wire circuit parts using named anchors ("bat1.pos","r1.left"):
   {"t":"circuit","kind":"resistor|capacitor|battery|inductor|diode|switch|gate","id":"r1","at":"center","size":2.4,"label":"R = 10Ω"}`;
 
-const ORGANIC_BIO_SPEC = `BIOLOGY & PROCEDURAL ORGANIC FIGURES:
+export const ORGANIC_BIO_SPEC = `BIOLOGY & PROCEDURAL ORGANIC FIGURES:
 - Multi-part Biological Shapes ("cell","mitochondria","dna","neuron","membrane") with named anchors for live "tag" callouts!
   {"t":"organic","id":"org1","at":"center","size":4.2,"kind":"cell","label":"Eukaryotic Cell"}
   {"t":"tag","to":"org1.nucleus","text":"Nucleus"} {"t":"tag","to":"org1.mitochondria","text":"Mitochondria"}`;
 
-const DATA_SPEC = `QUANTITATIVE CHARTS & TIMELINES:
+export const DATA_SPEC = `QUANTITATIVE CHARTS & TIMELINES:
 - {"t":"bars","at":"center","labels":["Q1","Q2","Q3"],"values":[12,28,44],"hl":2}
 - {"t":"pie","at":"center","labels":["Solar","Wind","Hydro"],"values":[45,35,20]}
 - {"t":"table","at":"center","rows":[["Input","Output","Cost"],["10","20","O(n)"]],"header":true,"hl":[1,2]}

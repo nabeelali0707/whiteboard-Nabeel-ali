@@ -1,38 +1,59 @@
 import type { Express, Request, Response } from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
-import vm from 'node:vm';
 import { McpServer } from '@modelcontextprotocol/server';
 import { NodeStreamableHTTPServerTransport } from '@modelcontextprotocol/node';
 import { registerAppResource, registerAppTool, RESOURCE_MIME_TYPE } from '@modelcontextprotocol/ext-apps/server';
 import { z } from 'zod';
 import { buildWidgetHtml, FONT_DOMAINS } from './widgetHtml.ts';
+import { whiteboardGuide } from './guide.ts';
+import { buildLesson, type Lesson } from './lesson.ts';
 
-export const WIDGET_URI = 'ui://whiteboard/player.html';
+// bump the version when the widget changes: hosts cache the page by this address
+export const WIDGET_URI = 'ui://whiteboard/player-v2.html';
 
-type Lesson = { title: string; scenes: Array<Record<string, unknown>> };
+const INSTRUCTIONS =
+  'Whiteboard Teacher draws animated lessons inside the chat. Use it when a diagram would help the user understand what you are discussing. Call whiteboard_guide once to learn the scene format, then call draw_lesson.';
 
-let sampleCache: Lesson | null = null;
-/** Phase 0: the built-in sample lesson from public/engine/sample.js. */
-function sampleLesson(): Lesson {
-  if (sampleCache) return sampleCache;
-  const ctx: Record<string, unknown> = {};
-  vm.createContext(ctx);
-  vm.runInContext(
-    fs.readFileSync(path.join(process.cwd(), 'public/engine/sample.js'), 'utf8') + ';this.__s=SAMPLE;',
-    ctx
-  );
-  const s = ctx.__s as Lesson;
-  sampleCache = { title: s.title, scenes: s.scenes };
-  return sampleCache;
-}
+const sceneSchema = z.looseObject({
+  say: z.string().describe('Caption: what the teacher says while drawing this scene.'),
+  clear: z.boolean().optional().describe('true wipes the board first; false adds to what is there.'),
+  draw: z.array(z.looseObject({ t: z.string() })).describe('Elements to draw, in order. See whiteboard_guide.'),
+});
+
+const drawLessonInput = z.object({
+  title: z.string().describe('Short lesson title.'),
+  topic: z.string().describe('What the user is trying to understand, in their own framing.'),
+  level: z.string().optional().describe('For example: child, high school, university, professional.'),
+  learner_context: z
+    .object({
+      knows: z.string().optional().describe('What the user has shown they already understand.'),
+      confused_about: z.string().optional().describe('The specific point they are stuck on or got wrong.'),
+      goal: z.string().optional().describe('Why they are learning it, such as an exam or a project.'),
+    })
+    .optional()
+    .describe('Fill this from the conversation so far, then write the scenes for this learner.'),
+  lang: z.string().optional().describe('Language code of the captions, such as en, ur, hi or ar.'),
+  scenes: z.array(sceneSchema).min(1).max(10).describe('5 to 8 scenes that teach the topic.'),
+});
 
 function lessonAsText(l: Lesson): string {
-  return `${l.title}\n\n${l.scenes.map((s, i) => `${i + 1}. ${String(s.say || '')}`).join('\n')}`;
+  return `${l.title}\n\n${l.scenes.map((s, i) => `${i + 1}. ${s.say}`).join('\n')}`;
 }
 
 export function createWhiteboardMcpServer(): McpServer {
-  const server = new McpServer({ name: 'whiteboard-teacher', version: '0.1.0' });
+  const server = new McpServer({ name: 'whiteboard-teacher', version: '0.2.0' }, { instructions: INSTRUCTIONS });
+
+  server.registerTool(
+    'whiteboard_guide',
+    {
+      title: 'Read the whiteboard drawing guide',
+      description:
+        'Returns the scene format for draw_lesson: elements, placement grid, teaching rules and an example. Call it once per conversation before your first draw_lesson.',
+      annotations: { readOnlyHint: true, openWorldHint: false },
+    },
+    async () => ({ content: [{ type: 'text', text: whiteboardGuide() }] })
+  );
 
   registerAppTool(
     server,
@@ -40,17 +61,35 @@ export function createWhiteboardMcpServer(): McpServer {
     {
       title: 'Draw a whiteboard lesson',
       description:
-        'Shows an animated whiteboard lesson inline in the chat: the teacher draws diagrams step by step while captions explain each step. Use it when a visual explanation would help the user understand a concept. (Preview build: always draws the sample lesson about how an electric motor works.)',
-      inputSchema: z.object({
-        topic: z.string().describe('What the user is trying to understand, in their own framing.').optional(),
-      }),
+        'Shows an animated whiteboard lesson inline in the chat: diagrams are drawn step by step with captions. Use it when a visual explanation would help the user understand what you are discussing. You write the scenes yourself (call whiteboard_guide first). Base them on this conversation: fill learner_context with what the user already knows and what confused them, and teach to that.',
+      inputSchema: drawLessonInput,
       annotations: { readOnlyHint: true, openWorldHint: false },
       _meta: { ui: { resourceUri: WIDGET_URI } },
     },
-    async () => {
-      const lesson = sampleLesson();
+    async ({ title, lang, scenes }) => {
+      const { lesson, problems, unusable } = buildLesson({ title, lang, scenes });
+      if (unusable) {
+        const why = problems.join('\n') || 'no drawable elements';
+        return {
+          isError: true,
+          content: [
+            {
+              type: 'text',
+              text: `The lesson could not be drawn. Check the format with whiteboard_guide, fix these and call draw_lesson again:\n${why}`,
+            },
+          ],
+        };
+      }
+      const dropped = problems.length
+        ? `\n\nSome elements were left out (do not redraw unless the lesson needs them):\n${problems.join('\n')}`
+        : '';
       return {
-        content: [{ type: 'text', text: `Drew the lesson on the whiteboard.\n\n${lessonAsText(lesson)}` }],
+        content: [
+          {
+            type: 'text',
+            text: `The lesson is on the whiteboard and the user can see it, so do not repeat it in full.\n\n${lessonAsText(lesson)}${dropped}`,
+          },
+        ],
         structuredContent: lesson,
       };
     }
