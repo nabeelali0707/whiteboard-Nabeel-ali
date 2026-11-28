@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildLesson } from './lesson.ts';
 import { whiteboardGuide } from './guide.ts';
+import { FIXTURES } from '../../widget/fixtures.ts';
 
 const title = { t: 'text', text: 'Photosynthesis', at: 'title', size: 'xl' };
 
@@ -54,4 +55,12 @@ test('unplaced figures are spread out instead of stacked', () => {
 test('the guide covers the elements the engine draws', () => {
   const guide = whiteboardGuide();
   for (const t of ['"box"', '"flowchart"', '"array"', '"graph"', '"organic"', 'ICON NAMES']) assert.ok(guide.includes(t), t);
+});
+
+test('the five test topics keep every element', () => {
+  for (const [name, args] of Object.entries(FIXTURES)) {
+    const built = buildLesson(args);
+    assert.deepEqual(built.problems, [], name);
+    built.lesson.scenes.forEach((s, i) => assert.equal(s.draw.length, args.scenes[i].draw.length, `${name} scene ${i + 1}`));
+  }
 });

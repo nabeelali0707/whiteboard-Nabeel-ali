@@ -31,6 +31,7 @@ svg{display:block;width:100%;height:100%}
 .status[hidden]{display:none}
 .caption{min-height:44px;padding:10px 16px;border-top:2px solid var(--edge);text-align:center;font-weight:500;line-height:1.35;background:#ECE8DA}
 .controls{display:flex;gap:8px;justify-content:center;padding:8px;border-top:2px solid var(--edge)}
+button[hidden]{display:none}
 button{font:inherit;font-size:13px;font-weight:700;padding:6px 14px;border-radius:999px;border:2px solid var(--edge);background:#fff;cursor:pointer}
 button#play{background:var(--lime)}
 button:disabled{opacity:.4;cursor:default}
@@ -67,8 +68,8 @@ export function buildWidgetHtml(): string {
     <svg id="board" viewBox="0 0 960 560" role="img" aria-label="Whiteboard lesson"><defs id="defs"></defs><g id="layer"></g>${PEN}</svg>
     <div class="status" id="status" hidden></div>
   </div>
-  <div class="caption" id="caption" aria-live="polite"></div>
-  <div class="controls"><button id="prev">Back</button><button id="play">Pause</button><button id="next">Next</button></div>
+  <div class="caption" id="caption" aria-live="polite" dir="auto"></div>
+  <div class="controls"><button id="replay">Replay</button><button id="prev">Back</button><button id="play">Pause</button><button id="next">Next</button><button id="full" hidden>Fullscreen</button></div>
 </div>
 <script>${inline(engine)}
 ;window.WT_DEMO=typeof SAMPLE!=='undefined'?SAMPLE:null;</script>
