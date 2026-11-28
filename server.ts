@@ -3,6 +3,7 @@ import express from 'express';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { clearLessonCache, getCacheStats } from './server/cache.ts';
+import { mountMcp } from './server/mcp/server.ts';
 import {
   evaluateUnifiedDecision,
   getDecisionAvailability,
@@ -63,6 +64,9 @@ function getConfiguredProviders() {
 
 const app = express();
 app.use(express.json({ limit: '8mb' }));
+
+// MCP endpoint for ChatGPT / Claude (MCP Apps): the in-chat whiteboard
+mountMcp(app);
 
 app.get('/healthz', (_req, res) => {
   res.json({ ok: true, time: new Date().toISOString() });
