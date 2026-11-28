@@ -1,6 +1,6 @@
 # Whiteboard Teacher inside ChatGPT and Claude: audit and plan
 
-Status: **approved; phase 0 in progress** on branch `feature/mcp-app`. See "Phase 0 status" at the end.
+Status: **approved; phase 1 in progress** on branch `feature/mcp-app`. See the status tables at the end.
 
 ## 1. The idea, in one paragraph
 
@@ -172,7 +172,7 @@ The website keeps working unchanged.
 | 2. `draw_lesson` tool returning the sample lesson + widget (`ui://whiteboard/player.html`) | Done |
 | 3. Widget: engine + player in one HTML page, fonts allowed by CSP, auto-resize | Done |
 | 3b. Local test host (`/mcp/test-host`) using the official `app-bridge`, the same protocol ChatGPT and Claude use | Done: the lesson plays in a sandboxed iframe |
-| 4. Test inside the real ChatGPT and Claude | Public URL via restricted tunnel works; waiting for you to add the connector |
+| 4. Test inside the real ChatGPT and Claude | ChatGPT: connected and rendered. Claude: not tried yet |
 
 ### How to try it locally
 1. `bun run build:widget` (bundles the player and the test host)
@@ -185,4 +185,17 @@ Both need the server on a public HTTPS URL. Run the MCP-only server (`bun run mc
 not the website or Gemini endpoints. Then tunnel only that port (`cloudflared tunnel --url http://127.0.0.1:3200`).
 - **ChatGPT:** Settings → Apps → Advanced → Developer mode on → Create app → paste `https://<tunnel>/mcp`.
 - **Claude (claude.ai or Desktop):** Settings → Connectors → Add custom connector → paste `https://<tunnel>/mcp`.
-- Then ask: "Draw me a whiteboard lesson about how an electric motor works."
+- After the server changes, **refresh** the app in ChatGPT / Claude so it reloads the tool list.
+- Then, in a new chat, ask about something and add "show me on the whiteboard".
+
+## Phase 1 status
+
+| Step | State |
+|---|---|
+| 5. `whiteboard_guide` tool with the scene grammar | Done |
+| 6. `draw_lesson` takes model-written scenes, repairs them, reports what it dropped (no model calls on our side) | Done |
+| 7. Descriptions ask the model to fill `learner_context` from the conversation | Done; whether the model really does is untested |
+| 8. Player: play/pause, back/next, captions, replay, fullscreen | Done; fullscreen only testable in a real host |
+| 9. Five topics | Rendered locally from hand-written scenes (`widget/fixtures.ts`). **Not yet tested with scenes written by ChatGPT or Claude** |
+
+Local check of one topic: `/mcp/test-host?topic=engine|rag|parabola|photosynthesis|binary` on the dev server.
