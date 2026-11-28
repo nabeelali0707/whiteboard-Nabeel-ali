@@ -1,6 +1,6 @@
 # Whiteboard Teacher inside ChatGPT and Claude: audit and plan
 
-Status: **proposal, waiting for approval.** Nothing below has been built yet.
+Status: **approved; phase 0 in progress** on branch `feature/mcp-app`. See "Phase 0 status" at the end.
 
 ## 1. The idea, in one paragraph
 
@@ -163,3 +163,25 @@ The website keeps working unchanged.
 - [ChatGPT Apps SDK reference](https://developers.openai.com/apps-sdk/reference)
 - [OpenAI Apps SDK examples](https://github.com/openai/openai-apps-sdk-examples)
 - [Introducing apps in ChatGPT](https://openai.com/index/introducing-apps-in-chatgpt/)
+
+## Phase 0 status
+
+| Step | State |
+|---|---|
+| 1. MCP endpoint `/mcp` on the Express server (Streamable HTTP, stateless) | Done |
+| 2. `draw_lesson` tool returning the sample lesson + widget (`ui://whiteboard/player.html`) | Done |
+| 3. Widget: engine + player in one HTML page, fonts allowed by CSP, auto-resize | Done |
+| 3b. Local test host (`/mcp/test-host`) using the official `app-bridge`, the same protocol ChatGPT and Claude use | Done: the lesson plays in a sandboxed iframe |
+| 4. Test inside the real ChatGPT and Claude | Waiting: needs a public HTTPS URL and you adding the connector |
+
+### How to try it locally
+1. `bun run build:widget` (bundles the player and the test host)
+2. `bun run dev` (or `PORT=3100 bun run dev`)
+3. Open `http://localhost:3000/mcp/test-host`: a fake chat host calls `draw_lesson` and shows the widget
+4. `http://localhost:3000/mcp/widget?demo` shows the widget alone with the sample lesson
+
+### How to try it in ChatGPT / Claude
+Both need the server on a public HTTPS URL. For a quick test, use a tunnel (for example `cloudflared tunnel --url http://localhost:3000`).
+- **ChatGPT:** Settings → Apps → Advanced → Developer mode on → Create app → paste `https://<tunnel>/mcp`.
+- **Claude (claude.ai or Desktop):** Settings → Connectors → Add custom connector → paste `https://<tunnel>/mcp`.
+- Then ask: "Draw me a whiteboard lesson about how an electric motor works."

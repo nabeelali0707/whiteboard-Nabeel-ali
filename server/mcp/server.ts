@@ -94,6 +94,22 @@ export function mountMcp(app: Express, route = '/mcp') {
     res.status(405).json({ jsonrpc: '2.0', error: { code: -32000, message: 'Method not allowed.' }, id: null });
   app.get(route, notAllowed);
   app.delete(route, notAllowed);
+  // dev-only fake chat host that drives the widget through the real MCP Apps protocol
+  if (process.env.NODE_ENV !== 'production') {
+    app.get(`${route}/test-host`, (_req, res) => {
+      const js = path.join(process.cwd(), 'widget/dist/test-host.js');
+      if (!fs.existsSync(js)) {
+        res.status(500).send('run `bun run build:widget` first');
+        return;
+      }
+      res.type('html').send(`<!doctype html><meta charset="utf-8"><title>MCP Apps test host</title>
+<body style="font-family:system-ui;margin:16px;max-width:900px">
+<h3>MCP Apps test host</h3>
+<iframe id="view" sandbox="allow-scripts" style="width:100%;height:560px;border:1px dashed #999"></iframe>
+<pre id="log" style="background:#f4f4f4;padding:8px;font-size:12px"></pre>
+<script>${fs.readFileSync(js, 'utf8').replace(/<\/script/gi, '<\\/script')}</script></body>`);
+    });
+  }
   // standalone preview of the widget in a normal browser: /mcp/widget?demo
   app.get(`${route}/widget`, (_req, res) => {
     try {
