@@ -27,6 +27,7 @@ ELEMENTS (optional id, color, cue; colours ink, blue, red, green, orange, purple
 {"t":"ellipse","rx":1.5,"ry":1,"label":"Region"}; poly uses pts:[[0,90],[50,10],[100,90]] in local 0..100 or sides:5,r:1. Shapes diamond, cylinder, cloud, star take size, label, fill and at too.
 {"t":"icon","name":"cell","at":"center","size":3,"id":"cell1","label":"Cell"} optional anim:spin|bob|pulse.
 {"t":"group","id":"v","at":"center","size":3,"label":"Volcano","parts":[{"n":"cone","s":"poly","pts":[[8,92],[40,30],[60,30],[92,92]],"c":"ink","fill":true},{"n":"vent","s":"line","from":[50,78],"to":[50,30],"c":"red"}]} Custom local 0..100 drawing, at most 24 parts.
+{"t":"turtle","id":"flower","at":"center","size":3,"label":"Flower","program":[["color","orange"],["repeat",8,[["name","petal"],["arc",40,60],["lt",120],["arc",40,60],["lt",120],["rt",45]]],["pu"],["goto",0,0],["text","8 petals"]]} Turtle graphics, like Python turtle: fd/bk n, rt/lt deg, arc r deg (r>0 bends left), circle r, pu, pd, goto x y, seth deg, color c, fill true|false, name id (names the next stroke for tags; in a loop they become id, id2, id3...), text s, repeat n [...]. Any units; the renderer runs the program and fits it. Use it for anything with repetition or symmetry (polygons, petals, gears, spirals, fractal steps, orbits) instead of computing coordinates.
 {"t":"arrow","from":"a","to":"b","label":"causes","flow":true}
 {"t":"tag","text":"Vent","to":"v.vent"}
 {"t":"highlight","target":"v.vent","pulse":true}
@@ -48,6 +49,7 @@ const DS_SPEC = `DATA STRUCTURE ELEMENTS (draw these for computer science):
 const MATH_SPEC = `MATHS: use labelled quantities and a concrete worked example.
 {"t":"graph","id":"g","w":5,"h":3,"fn":"x^2-2","xrange":[-3,3],"yrange":[-2,7],"xlabel":"x","ylabel":"y","ticks":true}
 {"t":"graphSecant","target":"g","from":0.5,"to":0.75}
+{"t":"graph","id":"cmp","curves":[{"fn":"sin(x)","color":"blue"},{"fn":"cos(x)","color":"red"}],"xrange":[-3.2,3.2]} Up to 6 curves on one axes. fn knows + - * / ^, sin cos tan exp log ln sqrt abs, pi, e. Never compute curve points yourself; the renderer samples fn exactly.
 {"t":"graph","id":"plane","xrange":[-1.5,1.5],"yrange":[-1.5,1.5],"vectors":[{"to":[1,0],"label":"q1","color":"blue"},{"to":[0,1],"label":"q2","color":"red"}],"points":[{"at":[0.7,0.7],"label":"P"}]} A coordinate plane: vectors and points use real data coordinates and the axes keep equal scale. Use this for vectors, rotations, points and lines; never fake them with fn. Parts plane.v1, plane.p1 can be tagged.
 {"t":"numberline","min":-3,"max":3,"step":1,"marks":[{"value":2,"label":"x"}],"range":[0,2]}
 {"t":"angle","at":"tri.A","deg":[0,60],"label":"60°"}
@@ -55,6 +57,7 @@ const MATH_SPEC = `MATHS: use labelled quantities and a concrete worked example.
 
 const DATA_SPEC = `DATA:
 {"t":"bars","labels":["A","B"],"values":[3,5],"hl":1} or t:pie
+{"t":"graph","curves":[{"points":[[2000,1.2],[2010,3.5],[2020,4.1]],"color":"blue"}],"xlabel":"year","ylabel":"GDP"} Measured data as a line plot: give the real data points, the renderer picks axes and ticks.
 {"t":"table","rows":[["Item","Value"],["A","3"]],"header":true,"hl":[1,1]}
 {"t":"timeline","events":[{"date":"1789","label":"Revolution"},{"date":"1792","label":"Republic"}]}`;
 

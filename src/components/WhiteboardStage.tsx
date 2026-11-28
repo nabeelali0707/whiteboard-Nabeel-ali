@@ -199,10 +199,39 @@ export const WhiteboardStage: React.FC<WhiteboardStageProps> = ({
     [scenes]
   );
 
+  // Server voices: one request per sentence, cached so the next scene can be fetched while this one plays.
+  const ttsCacheRef = useRef(new Map<string, Promise<{ mime: string; audio: string; times?: number[] | null } | null>>());
+  const loadTts = useCallback(
+    (text: string) => {
+      const key = `${ttsProvider}|${ttsVoice}|${lang}|${text}`;
+      let p = ttsCacheRef.current.get(key);
+      if (!p) {
+        p = fetch('/api/tts', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ provider: ttsProvider, voice: ttsVoice, text, lang }),
+        })
+          .then((r) => (r.ok ? r.json() : null))
+          .catch(() => null);
+        ttsCacheRef.current.set(key, p);
+        if (ttsCacheRef.current.size > 12) ttsCacheRef.current.delete(ttsCacheRef.current.keys().next().value as string);
+        void p.then((d) => {
+          if (!d) ttsCacheRef.current.delete(key);
+        });
+      }
+      return p;
+    },
+    [lang, ttsProvider, ttsVoice]
+  );
+
   const speakScene = useCallback(
-    async (text: string, tok: number, onWordPos: (charIndex: number) => void): Promise<void> => {
-      if (!text.trim()) return;
+    async (text: string, tok: number, onWordPos: (charIndex: number) => void, onStart: () => void): Promise<void> => {
+      if (!text.trim()) {
+        onStart();
+        return;
+      }
       if (mutedRef.current) {
+        onStart();
         const words = text.split(/\s+/);
         const estMs = Math.max(1800, (words.length / (2.7 * speedRef.current)) * 1000);
         const step = estMs / Math.max(1, words.length);
@@ -219,15 +248,10 @@ export const WhiteboardStage: React.FC<WhiteboardStageProps> = ({
         return;
       }
 
-      if (ttsProvider === 'elevenlabs') {
+      if (ttsProvider === 'elevenlabs' || ttsProvider === 'fish') {
         try {
-          const r = await fetch('/api/tts', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ provider: 'elevenlabs', voice: ttsVoice, text }),
-          });
-          if (r.ok) {
-            const data = (await r.json()) as { mime: string; audio: string; times?: number[] };
+          const data = await loadTts(text);
+          if (data) {
             if (tokenRef.current !== tok) return;
             await new Promise<void>((resolve) => {
               const audio = new Audio(`data:${data.mime};base64,${data.audio}`);
@@ -247,6 +271,9 @@ export const WhiteboardStage: React.FC<WhiteboardStageProps> = ({
                     else break;
                   }
                   onWordPos(idx);
+                } else if (audio.duration > 0 && isFinite(audio.duration)) {
+                  // no word timings (Fish Audio): spread the text evenly over the audio's real length
+                  onWordPos(Math.floor((audio.currentTime / audio.duration) * text.length));
                 }
               }, 80);
               audio.onended = () => {
@@ -257,7 +284,7 @@ export const WhiteboardStage: React.FC<WhiteboardStageProps> = ({
                 clearInterval(timer);
                 resolve();
               };
-              audio.play().catch(() => {
+              audio.play().then(onStart, () => {
                 clearInterval(timer);
                 resolve();
               });
@@ -293,6 +320,7 @@ export const WhiteboardStage: React.FC<WhiteboardStageProps> = ({
                 onWordPos(ev.charIndex);
               }
             };
+            utter.onstart = onStart;
             utter.onend = done;
             utter.onerror = done;
             window.speechSynthesis.speak(utter);
@@ -304,10 +332,11 @@ export const WhiteboardStage: React.FC<WhiteboardStageProps> = ({
           }
         });
       } else {
+        onStart();
         await new Promise((r) => setTimeout(r, 2600));
       }
     },
-    [lang, ttsProvider, ttsVoice]
+    [lang, ttsProvider, ttsVoice, loadTts]
   );
 
   // Render active scene when activeSceneIndex or scenes change
@@ -369,7 +398,7 @@ export const WhiteboardStage: React.FC<WhiteboardStageProps> = ({
       // (or its even share of the narration) and its pen fills the time until the next element starts.
       const sayLen = scene.say.length;
       const starts = cueStarts(scene.say, drawList as Array<{ cue?: unknown }>);
-      const clock = { t0: performance.now(), pos: 0, at: 0, done: false };
+      const clock = { t0: performance.now(), pos: 0, at: 0, done: false, started: false };
       // ~2.3 words/s until the voice reports real progress; then the measured pace takes over
       const fallbackCps = 13 * speedRef.current;
       const cps = () =>
@@ -385,13 +414,23 @@ export const WhiteboardStage: React.FC<WhiteboardStageProps> = ({
             clock.at = performance.now();
           }
         }
+      }, () => {
+        // the voice is really playing now: the drawing clock starts here, not when the request was sent
+        if (!clock.started) {
+          clock.started = true;
+          clock.t0 = performance.now();
+        }
       }).finally(() => {
+        clock.started = true;
         clock.done = true;
       });
+      // fetch the next scene's voice while this one plays, so the transition has no silent gap
+      const nextSay = scenes[activeSceneIndex + 1]?.say;
+      if (nextSay?.trim() && !mutedRef.current && (ttsProvider === 'elevenlabs' || ttsProvider === 'fish')) void loadTts(nextSay);
 
       const drawPromise = (async () => {
         for (let i = 0; i < drawList.length; i++) {
-          while (!cancelled && tokenRef.current === tok && (!playingRef.current || spokenPos() < starts[i])) {
+          while (!cancelled && tokenRef.current === tok && (!playingRef.current || !clock.started || spokenPos() < starts[i])) {
             await new Promise((r) => setTimeout(r, 50));
           }
           if (cancelled || tokenRef.current !== tok) return;
@@ -433,7 +472,7 @@ export const WhiteboardStage: React.FC<WhiteboardStageProps> = ({
       if (window.WT_ENGINE) window.WT_ENGINE.S.token = tokenRef.current;
       stopSpeech();
     };
-  }, [activeSceneIndex, scenes, playing, bindThisBoard, chainBefore, onPlayingChange, onSceneChange, speakScene, stopSpeech]);
+  }, [activeSceneIndex, scenes, playing, bindThisBoard, chainBefore, onPlayingChange, onSceneChange, speakScene, stopSpeech, loadTts, ttsProvider]);
 
   // Sync engine pause/speed flags without tearing down active scene
   useEffect(() => {

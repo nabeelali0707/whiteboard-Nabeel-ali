@@ -2,7 +2,7 @@ import 'dotenv/config';
 import express from 'express';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { clearLessonCache, getCacheStats } from './server/cache.ts';
+import { clearLessonCache, getCacheStats, getTtsCache, setTtsCache, ttsCacheKey } from './server/cache.ts';
 import { mountMcp } from './server/mcp/server.ts';
 import {
   evaluateUnifiedDecision,
@@ -105,6 +105,17 @@ app.get('/api/config', async (_req, res) => {
       label: 'ElevenLabs Studio Voice',
       voices,
       langVoices: { en: enVoice, hi: hiVoice },
+    });
+  }
+
+  if (process.env.FISH_AUDIO_KEY) {
+    const enV = process.env.FISH_AUDIO_VOICE_EN || FISH_EN_DEFAULT;
+    const otherV = process.env.FISH_AUDIO_VOICE || FISH_OTHER_DEFAULT;
+    tts.push({
+      id: 'fish',
+      label: 'Fish Audio Voice',
+      voices: [[enV, 'English voice'], ...(otherV !== enV ? ([[otherV, 'Multilingual voice']] as Array<[string, string]>) : [])],
+      langVoices: { en: enV, hi: otherV },
     });
   }
 
@@ -375,51 +386,89 @@ app.post('/api/decide', async (req, res) => {
   }
 });
 
+const FISH_EN_DEFAULT = '7a1fb7ae8aa04fe1a5f9f63bd247d43b';
+const FISH_OTHER_DEFAULT = '9a9cf47702da476aa4629e2506d4a857';
+
+type TtsOut = { mime: string; audio: string; times: number[] | null };
+
+async function ttsElevenLabs(apiKey: string, text: string, lang: unknown, voice: unknown): Promise<TtsOut> {
+  const voiceId = String(voice || process.env.ELEVENLABS_VOICE_EN || '21m00Tcm4TlvDq8ikWAM');
+  // Verified at elevenlabs.io/docs/overview/models: Urdu is only in eleven_v3 (not flash_v2_5 / multilingual_v2).
+  const modelId = process.env.ELEVENLABS_MODEL || (String(lang || '').toLowerCase().startsWith('ur') ? 'eleven_v3' : 'eleven_flash_v2_5');
+  const cacheKey = ttsCacheKey('elevenlabs', modelId, voiceId, text);
+  const cached = await getTtsCache(cacheKey).catch(() => null);
+  if (cached) return cached as TtsOut;
+
+  const up = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(voiceId)}/with-timestamps`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'xi-api-key': apiKey },
+    body: JSON.stringify({ text, model_id: modelId }),
+    signal: AbortSignal.timeout(12000),
+  });
+  if (!up.ok) throw new Error(`ElevenLabs HTTP ${up.status}`);
+  const data = (await up.json()) as { audio_base64?: string; alignment?: { character_start_times_seconds?: number[] } };
+  const out: TtsOut = { mime: 'audio/mpeg', audio: data.audio_base64 || '', times: data.alignment?.character_start_times_seconds || null };
+  if (!out.audio) throw new Error('ElevenLabs returned no audio');
+  void setTtsCache(cacheKey, out).catch(() => {});
+  return out;
+}
+
+// Fallback voice (no word timings: the client paces words evenly when `times` is null).
+async function ttsFish(apiKey: string, text: string, lang: unknown, voice?: unknown): Promise<TtsOut> {
+  const model = process.env.FISH_AUDIO_MODEL || 's2.1-pro-free';
+  const isEn = !lang || String(lang).toLowerCase().startsWith('en');
+  const ref =
+    (typeof voice === 'string' && /^[0-9a-f]{32}$/i.test(voice) && voice) ||
+    (isEn ? process.env.FISH_AUDIO_VOICE_EN || FISH_EN_DEFAULT : process.env.FISH_AUDIO_VOICE || FISH_OTHER_DEFAULT);
+  const cacheKey = ttsCacheKey('fish', model, ref, text);
+  const cached = await getTtsCache(cacheKey).catch(() => null);
+  if (cached) return cached as TtsOut;
+
+  const up = await fetch('https://api.fish.audio/v1/tts', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json', model },
+    body: JSON.stringify({ text, reference_id: ref, format: 'mp3' }),
+    signal: AbortSignal.timeout(20000),
+  });
+  if (!up.ok) throw new Error(`Fish Audio HTTP ${up.status}`);
+  const out: TtsOut = { mime: 'audio/mpeg', audio: Buffer.from(await up.arrayBuffer()).toString('base64'), times: null };
+  void setTtsCache(cacheKey, out).catch(() => {});
+  return out;
+}
+
 app.post('/api/tts', async (req, res) => {
-  const apiKey = process.env.ELEVENLABS_API_KEY;
-  if (!apiKey) {
-    res.status(400).json({ code: 'not_granted', message: 'ElevenLabs TTS is not configured.' });
+  const elevenKey = process.env.ELEVENLABS_API_KEY;
+  const fishKey = process.env.FISH_AUDIO_KEY;
+  if (!elevenKey && !fishKey) {
+    res.status(400).json({ code: 'not_granted', message: 'TTS is not configured.' });
     return;
   }
 
-  const { voice, text } = req.body || {};
+  const { voice, text, lang } = req.body || {};
   if (typeof text !== 'string' || !text.trim() || text.length > 2000) {
     res.status(400).json({ code: 'bad_request', message: 'Invalid TTS text.' });
     return;
   }
 
-  const voiceId = String(voice || process.env.ELEVENLABS_VOICE_EN || '21m00Tcm4TlvDq8ikWAM');
-  const modelId = process.env.ELEVENLABS_MODEL || 'eleven_flash_v2_5';
+  // The chosen engine goes first, the other one is the fallback.
+  const fishFirst = req.body?.provider === 'fish';
+  const engines: Array<[string, () => Promise<TtsOut>]> = [];
+  if (elevenKey) engines.push(['ElevenLabs', () => ttsElevenLabs(elevenKey, text, lang, fishFirst ? undefined : voice)]);
+  if (fishKey) engines.push(['Fish Audio', () => ttsFish(fishKey, text, lang, fishFirst ? voice : undefined)]);
+  if (fishFirst) engines.reverse();
 
-  try {
-    const up = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(voiceId)}/with-timestamps`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'xi-api-key': apiKey,
-      },
-      body: JSON.stringify({ text, model_id: modelId }),
-      signal: AbortSignal.timeout(12000),
-    });
-
-    if (!up.ok) {
-      res.status(up.status).json({ code: 'upstream', message: `ElevenLabs HTTP ${up.status}` });
+  const errs: string[] = [];
+  for (const [name, run] of engines) {
+    try {
+      res.json(await run());
       return;
+    } catch (err) {
+      errs.push(err instanceof Error ? err.message : `${name} failed`);
+      if (engines.length > 1 && errs.length === 1) console.warn(`[tts] ${errs[0]}; trying the other engine`);
     }
-
-    const data = (await up.json()) as {
-      audio_base64?: string;
-      alignment?: { character_start_times_seconds?: number[] };
-    };
-    res.json({
-      mime: 'audio/mpeg',
-      audio: data.audio_base64 || '',
-      times: data.alignment?.character_start_times_seconds || null,
-    });
-  } catch (err) {
-    const message = err instanceof Error ? err.message : 'TTS request failed.';
-    res.status(502).json({ code: 'upstream', message });
   }
+  const firstErr = errs.join('; ');
+  res.status(502).json({ code: 'upstream', message: firstErr || 'TTS request failed.' });
 });
 
 async function startServer() {

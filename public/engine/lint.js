@@ -37,7 +37,7 @@ const Lint=(function(){
     const id=ref.slice(0,dot),part=ref.slice(dot+1);if(!known.has(id))return'id';
     const parts=known.get(id);return parts===null||parts.has(part)?'ok':'part'}
 
-  function lintScene(sc,knownIn){
+  function lintScene(sc,knownIn,termsIn){
     const issues=[],removed=[],note=(sev,code,index,msg)=>issues.push({sev,code,index,msg});
     let draw=(Array.isArray(sc&&sc.draw)?sc.draw:[]).map(e=>e&&typeof e==='object'?{...e}:e),renamed=0,moved=0;
     // 1. ids that could never be referenced: rename them everywhere (a dot splits id from part, @ is a graph position)
@@ -89,6 +89,14 @@ const Lint=(function(){
         note('error',bad.r==='part'?'dangling-part':'dangling-ref',i,e.t+' '+bad.k+' "'+String(bad.v).slice(0,24)+'" '+(bad.r==='part'?'names a part the figure does not have':'points at nothing on the board'));return}
       declare(known,e);out.push(e)});
     if(out.length>6)note('warn','crowded-scene',-1,out.length+' elements in one scene; aim for 1 to 4');
+    // 5. narration coverage: a key term spoken in `say` should show up somewhere on the board (warn only, never triggers a repair)
+    const terms=Array.isArray(termsIn)?termsIn:[],say=String(sc&&sc.say||'').toLowerCase();
+    if(terms.length&&say){const ink=[],grab=(v,k)=>{if(typeof v==='string'){if(!/^(id|t|at|to|from|target|d|fn|curve|name)$/.test(k))ink.push(v.toLowerCase())}else if(v&&typeof v==='object')for(const kk in v)grab(v[kk],kk)};
+      grab(out,'');const board=ink.join(' ');
+      for(const t of terms){const w=String(t||'').trim().toLowerCase();if(!w)continue;
+        const said=new RegExp('(?<![\\p{L}\\p{N}])'+w.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'(?![\\p{L}\\p{N}])','u').test(say);   // unicode-aware, so Hindi/Arabic/Urdu work too
+        const head=w.split(/\s+/).find(x=>x.length>2)||w;
+        if(said&&!board.includes(w)&&!board.includes(head))note('warn','uncovered_term',-1,'"'+w.slice(0,24)+'" is spoken but not on the board')}}
     const original=Array.isArray(sc&&sc.draw)?sc.draw:[];
     if(original.length&&removed.length&&!out.length)note('error','nothing-drawn',-1,'nothing valid is left in this scene');
     return{draw:out,issues,removed,moved,renamed}}

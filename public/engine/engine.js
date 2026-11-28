@@ -108,9 +108,11 @@ function elbow(a,b,owners,target){const vert=Math.abs(b[1]-a[1])>=Math.abs(b[0]-
   return null}
 function labelFree(r,own,skip){return within(r,BOARD)&&!own.some(p=>inRect(p,r))&&!items.some(i=>!skip.includes(i)&&(i.kind==='line'?i.pts.some(p=>inRect(p,r)):hit(r,i.box)))}
 // what stops E sitting here: text never on text or lines; shapes may only overlap by fully containing or sitting inside
+// only open shapes hold things: a pill inside a table's or chart's box sits on its cells
+const CONTAINERS=new Set(['box','circle','ellipse','group']);   // same list as isContainer in layout.js
 function blockers(E,dx,dy){const out=[],U=shift(E.u,dx,dy),T=E.t.map(r=>shift(r,dx,dy));
   for(const i of items){let bad=T.some(r=>i.kind==='line'?(!E.shape&&i.pts.some(p=>inRect(p,r))):i.kind==='text'&&hit(r,i.box,2));
-    if(!bad&&i.kind==='shape')bad=hit(U,i.box,3)&&(E.ds||i.ds||(!within(U,i.box)&&!(E.shape&&within(i.box,U))));   // nesting is fine for boxes, never for a data structure (its box is not a container)
+    if(!bad&&i.kind==='shape')bad=hit(U,i.box,3)&&(E.ds||i.ds||(!(within(U,i.box)&&CONTAINERS.has(i.E.src&&i.E.src.t))&&!(E.shape&&within(i.box,U))));   // nesting is fine for boxes, never for a data structure (its box is not a container)
     // a label that merely sits inside a box is fine, but tags (annotations of the drawing) and their leader lines never end up under a new shape
     const isTag=i.E.src&&i.E.src.t==='tag'&&i.E!==E;
     if(!bad&&i.kind==='text'&&E.shape)bad=hit(U,i.box,2)&&(!within(i.box,U)||isTag);
@@ -196,7 +198,7 @@ function addText(E,str,xc,y,size,color,o={}){
     node.setAttribute('dy',ch.map(()=>{const j=(jr()-.5)*size*.07,d=j-pj;pj=j;return f1(d)}).join(' '))}
   if(rtl){node.setAttribute('direction','rtl');node.style.unicodeBidi='plaintext'}
   node.textContent=str;(o.parent||E.g).appendChild(node);
-  let w=node.getComputedTextLength?node.getComputedTextLength():0;if(!w||!isFinite(w))w=str.length*size*.42;
+  let w=node.getComputedTextLength?node.getComputedTextLength():0;if(!w||!isFinite(w))w=measureFallback(str,size,FONT_STACKS[sc]);
   let x0=o.align==='left'?xc:o.align==='right'?xc-w:xc-w/2;if(!o.free)x0=clamp(x0,8,W-8-w);
   node.setAttribute('x',f1(rtl?x0+w:x0));node.setAttribute('y',f1(y));   // rtl: the start of the text is its right edge
   const cid='c'+(++uid),cp=svgEl('clipPath',{id:cid}),r=svgEl('rect',{x:f1(rtl?x0+w+6:x0-6),y:f1(y-size*1.1),width:0,height:f1(size*1.6)});
@@ -209,7 +211,9 @@ function addText(E,str,xc,y,size,color,o={}){
 function label(E,str,cx,cy,size,color){if(str)addText(E,String(str).slice(0,40),cx,cy+size*.32,size,color)}
 // width a string will take, measured with the real font before anything is drawn
 function textW(str,size){const n=svgEl('text',{'font-size':size});n.style.fontFamily=FONT_STACKS[scriptOf(str)];n.style.fontWeight='700';n.textContent=str;layer.appendChild(n);
-  const w=n.getComputedTextLength();n.remove();return w&&isFinite(w)?w:str.length*size*.42}
+  const w=n.getComputedTextLength();n.remove();return w&&isFinite(w)?w:measureFallback(str,size,FONT_STACKS[scriptOf(str)])}
+// getComputedTextLength is 0 when the board is hidden or not laid out yet; a canvas measures the same font (0.42 em per letter was far too narrow)
+let _mc;function measureFallback(str,size,stack){try{_mc=_mc||document.createElement('canvas').getContext('2d');const fam=stack.replace(/var\((--[\w-]+)\)/g,(_,v)=>getComputedStyle(document.documentElement).getPropertyValue(v)||'sans-serif');_mc.font=`700 ${size}px ${fam}`;const m=_mc.measureText(str).width;if(m&&isFinite(m))return m}catch(e){}return str.length*size*.56}
 // a label must fit its shape: shrink the text down to 22px, and report the width it still needs (the shape grows to it)
 function fitLabel(str,size,maxW){const w=textW(str,size);if(w<=maxW)return{size,w};const s=Math.max(22,Math.floor(size*maxW/w));return{size:s,w:w*s/size}}
 /* a long label in a shape reads better on two balanced lines than shrunk to fit one */
@@ -359,22 +363,30 @@ function buildEl(el){
     if(lines.length){const[bw,bh]=bubbleSize(lines),right=c[0]+size*.45+bw<W-10,bc=[right?c[0]+size*.45+bw/2:c[0]-size*.45-bw/2,Math.max(bh/2+10,c[1]-size*.55-bh/2+20)];
       addBubble(E,lines,bc,[c[0]+(right?1:-1)*size*.28,c[1]-size*.3],color)}
     if(!el.anim)E.anim='bob';return E}
-  if(t==='tag'){const T=refPt(el.to,null)||refPt(el.at,[480,280]),str=String(el.text||el.label||'').slice(0,24);if(!str){E.g.remove();return null}
+  if(t==='tag'){let T=refPt(el.to,null)||refPt(el.at,[480,280]);const str=String(el.text||el.label||'').slice(0,24);if(!str){E.g.remove();return null}
     // a label with a leader line to one part of a drawing; the text goes in the first free spot near where it was asked for
     const hh=20,want=refPt(el.at,null)||[T[0]+2.2*CELL,T[1]-1.2*CELL];
-    let size=28,tw=textW(str,size),P=null;
+    let size=28,tw=textW(str,size),P=null,best=null;
     // the leader line must not cut through other text (sampled along T..label, skipping the end sitting on the part)
     const lineClear=(p,w)=>{for(let u=.12;u<=1;u+=.08){const q=[T[0]+(p[0]-T[0])*u,T[1]+(p[1]-T[1])*u];
       if(items.some(i=>i.kind==='text'&&inRect(q,i.box,3)&&!(q[0]>p[0]-w/2-8&&q[0]<p[0]+w/2+8&&q[1]>p[1]-hh-6&&q[1]<p[1]+hh+6)))return false}return true};
     for(const fs of[28,24,20]){size=fs;tw=textW(str,size);
-      const box=p=>[p[0]-tw/2-6,p[1]-hh,p[0]+tw/2+6,p[1]+hh],cands=[want];
+      const box=p=>[p[0]-tw/2-6,p[1]-hh,p[0]+tw/2+6,p[1]+hh];
+      // 8 anchors (N..NW) around the target, cheapest first: overlap area with placed boxes + lines crossed + leader crossings + off-board area; explicit coordinates win when free
+      const cost=p=>{const b=box(p),ar=(b[2]-b[0])*(b[3]-b[1]);let c=ar-Math.max(0,Math.min(b[2],BOARD[2])-Math.max(b[0],BOARD[0]))*Math.max(0,Math.min(b[3],BOARD[3])-Math.max(b[1],BOARD[1]));
+        for(const i of items){if(i.kind==='line')c+=60*i.pts.filter(q=>inRect(q,b)).length;else c+=Math.max(0,Math.min(b[2],i.box[2])-Math.max(b[0],i.box[0]))*Math.max(0,Math.min(b[3],i.box[3])-Math.max(b[1],i.box[1]))}
+        for(let u=.12;u<=1;u+=.08){const q=[T[0]+(p[0]-T[0])*u,T[1]+(p[1]-T[1])*u];if(!inRect(q,b)&&items.some(i=>i.kind==='line'&&i.pts.some(m=>Math.hypot(m[0]-q[0],m[1]-q[1])<4)))c+=300}
+        return c};
+      const ring8=[[0,-1],[1,-1],[1,0],[1,1],[0,1],[-1,1],[-1,0],[-1,-1]].map(d=>[T[0]+d[0]*(tw/2+6+14),T[1]+d[1]*(hh+14)]).sort((m,n)=>cost(m)-cost(n)),cands=el.at&&refPt(el.at,null)?[want]:[];cands.push(...ring8);if(fs===20)best=ring8[0];
       for(const d of[1.2,1.6,2.1,2.8,3.6,4.5])for(let k=0;k<12;k++){const ang=-Math.PI/2+k*Math.PI/6;cands.push([T[0]+Math.cos(ang)*d*CELL,T[1]+Math.sin(ang)*d*CELL*.75])}
       const grid=[];for(let y=36;y<H-30;y+=28)for(let x=tw/2+16;x<W-tw/2-16;x+=40)grid.push([x,y]);
       grid.sort((m,n)=>Math.hypot(m[0]-T[0],m[1]-T[1])-Math.hypot(n[0]-T[0],n[1]-T[1]));cands.push(...grid);
       P=cands.find(p=>labelFree(box(p),[],[])&&lineClear(p,tw)&&!inRect(T,box(p),4));
       if(P)break}
-    if(!P){size=20;tw=textW(str,size);P=want}
+    if(!P){size=20;tw=textW(str,size);P=best||want}
     P=[clamp(P[0],tw/2+14,W-tw/2-14),clamp(P[1],28,H-22)];
+    const ri=refInfo(el.to);   // a labelled box/circle: point at its edge, not through its label to the centre
+    if(ri&&!ri.part&&ri.u==null&&ri.E.src&&['circle','box'].includes(ri.E.src.t)&&ri.E.src.label){const e=refEdge(el.to,P);if(e&&e.every(Number.isFinite))T=[e[0],e[1]]}
     const v=[T[0]-P[0],T[1]-P[1]],k=Math.min((tw/2+8)/(Math.abs(v[0])||1e-6),(hh+4)/(Math.abs(v[1])||1e-6)),st=[P[0]+v[0]*Math.min(k,1),P[1]+v[1]*Math.min(k,1)];E.center=P;
     addPath(E,`M${PT(T)} l0.1 0`,color,{w:10});   // the dot on the part
     if(Math.hypot(st[0]-T[0],st[1]-T[1])>10){addPath(E,`M${PT(T)} ${wob(T,st,r,1.5)}`,color,{w:3});E.lpts=quadPts(T,[(T[0]+st[0])/2,(T[1]+st[1])/2],st).slice(4)}   // the first points sit on the part itself

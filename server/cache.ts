@@ -236,3 +236,52 @@ export async function clearLessonCache(): Promise<{ cleared: number }> {
   const res = await rest(`${TABLE}?key=not.is.null`, { method: 'DELETE', headers: { Prefer: 'return=representation' } });
   return { cleared: res ? ((await res.json()) as unknown[]).length : 0 };
 }
+
+// TTS audio cache: memory LRU, then Supabase table wt_tts_cache (supabase/002_tts_cache.sql). Fails open.
+const ttsMem = new Map<string, unknown>();
+const TTS_MEM_MAX = 200;
+export const ttsCacheKey = (...parts: string[]) => crypto.createHash('sha256').update(parts.join('\u0000')).digest('hex');
+
+export async function getTtsCache(key: string): Promise<unknown | null> {
+  const hit = ttsMem.get(key);
+  if (hit) {
+    ttsMem.delete(key);
+    ttsMem.set(key, hit);
+    return hit;
+  }
+  const res = await rest(`wt_tts_cache?key=eq.${key}&select=payload&limit=1`);
+  const row = res ? ((await res.json().catch(() => [])) as Array<{ payload: unknown }>)[0] : null;
+  if (!row?.payload) return null;
+  ttsMem.set(key, row.payload);
+  return row.payload;
+}
+
+export async function setTtsCache(key: string, payload: unknown): Promise<void> {
+  ttsMem.delete(key);
+  ttsMem.set(key, payload);
+  if (ttsMem.size > TTS_MEM_MAX) ttsMem.delete(ttsMem.keys().next().value as string);
+  await rest('wt_tts_cache?on_conflict=key', {
+    method: 'POST',
+    headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
+    body: JSON.stringify({ key, payload }),
+  });
+}
+
+// Few-shot: 1–2 scenes from the most-replayed saved lessons on the same subject, as a style reference.
+// ponytail: matched by subject, not embeddings; switch to pgvector if examples look off-topic.
+export async function getExampleScenes(subject: string, lang: string, excludeKey?: string): Promise<string[]> {
+  const q = `${TABLE}?routing->>subject=eq.${encodeURIComponent(subject)}&lang=eq.${encodeURIComponent(lang)}${
+    excludeKey ? `&key=neq.${encodeURIComponent(excludeKey)}` : ''
+  }&select=scenes&order=hits.desc&limit=3`;
+  const res = await Promise.race([rest(q), new Promise<null>((r) => setTimeout(() => r(null), 1500))]);
+  if (!res) return [];
+  const rows = (await res.json().catch(() => [])) as Array<{ scenes: Array<Record<string, unknown>> }>;
+  const out: string[] = [];
+  for (const row of rows) {
+    const sc = (row.scenes || []).slice(1).find((s) => Array.isArray(s.draw) && s.draw.length >= 3 && s.draw.length <= 10);
+    const line = sc && JSON.stringify({ say: sc.say, layout: sc.layout, draw: sc.draw });
+    if (line && line.length <= 1800) out.push(line);
+    if (out.length === 2) break;
+  }
+  return out;
+}

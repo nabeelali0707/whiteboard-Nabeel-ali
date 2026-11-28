@@ -4,6 +4,7 @@ import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
 import {
   buildLessonCacheKey,
   getCachedLesson,
+  getExampleScenes,
   setCachedLesson,
 } from './cache.ts';
 import {
@@ -14,7 +15,7 @@ import {
 } from './decision.ts';
 import {
   buildBatchRepairPrompt,
-  buildServerLessonPrompt,
+  buildServerLessonPromptParts,
   buildServerPlanPrompt,
   buildVariationScenePrompt,
   extractJsonLinesFromBuffer,
@@ -235,11 +236,15 @@ function buildOpenAIMessages(prompt: string, attachment?: MultimodalAttachment |
 export async function streamModelText(params: {
   cfg: ProviderRequestConfig;
   prompt: string;
+  /** Static, request-independent prefix. Gemini gets it as systemInstruction (cache-friendly); other providers get it prepended. */
+  system?: string;
   attachment?: MultimodalAttachment | null;
   signal: AbortSignal;
   onText?: (fullText: string) => void;
 }): Promise<string> {
-  const { cfg, prompt, attachment, signal, onText } = params;
+  const { cfg, system, attachment, signal, onText } = params;
+  const geminiPrompt = params.prompt;
+  const prompt = (system || '') + params.prompt;
 
   // 1. Custom OpenAI-compatible or Ollama endpoint
   if (cfg.provider === 'custom' && cfg.customEndpoint) {
@@ -269,7 +274,7 @@ export async function streamModelText(params: {
       const decoder = new TextDecoder();
       let sseBuf = '';
       let full = '';
-      for await (const chunk of upstreamRes.body as AsyncIterable<Uint8Array>) {
+      for await (const chunk of upstreamRes.body as unknown as AsyncIterable<Uint8Array>) {
         if (signal.aborted) break;
         sseBuf += decoder.decode(chunk, { stream: true });
         let idx: number;
@@ -329,7 +334,7 @@ export async function streamModelText(params: {
         const dec = new TextDecoder();
         let buf = '';
         let full = '';
-        for await (const chunk of up.body as AsyncIterable<Uint8Array>) {
+        for await (const chunk of up.body as unknown as AsyncIterable<Uint8Array>) {
           if (signal.aborted) break;
           buf += dec.decode(chunk, { stream: true });
           let idx: number;
@@ -375,7 +380,7 @@ export async function streamModelText(params: {
       const dec = new TextDecoder();
       let buf = '';
       let full = '';
-      for await (const chunk of up.body as AsyncIterable<Uint8Array>) {
+      for await (const chunk of up.body as unknown as AsyncIterable<Uint8Array>) {
         if (signal.aborted) break;
         buf += dec.decode(chunk, { stream: true });
         let idx: number;
@@ -422,8 +427,8 @@ export async function streamModelText(params: {
         const startedAt = Date.now();
         const stream = await ai.models.generateContentStream({
           model: modelId,
-          contents: buildGeminiContents(prompt, attachment),
-          config: { thinkingConfig: { thinkingLevel } },
+          contents: buildGeminiContents(geminiPrompt, attachment),
+          config: { thinkingConfig: { thinkingLevel }, ...(system ? { systemInstruction: system } : {}) },
         });
         let full = '';
         let cachedTokens: number | undefined;
@@ -436,7 +441,7 @@ export async function streamModelText(params: {
           onText?.(full);
         }
         console.log(
-          `[gemini] ${JSON.stringify({ model: modelId, tier: cfg.tier, promptChars: prompt.length, outputChars: full.length, ms: Date.now() - startedAt, cachedTokens })}`
+          `[gemini] ${JSON.stringify({ model: modelId, tier: cfg.tier, promptChars: prompt.length, systemChars: system?.length ?? 0, outputChars: full.length, ms: Date.now() - startedAt, cachedTokens })}`
         );
         return full;
       },
@@ -842,11 +847,16 @@ async function orchestrateLessonGenerationInner(params: {
         isFirst,
         knownBefore: knownBoard,
         priorDraws,
+        terms: Array.isArray(plan?.terms) ? (plan.terms as string[]) : undefined,
       });
 
       const needsModelRepair =
         (checked.lintErrors.length > 0 && (checked.summary.removedCount > 0 || checked.scene.draw.length === 0)) ||
         (Array.isArray(obj.draw) && obj.draw.length > 0 && checked.scene.draw.length === 0);
+      // ponytail: leftover overlaps ship as-is (no extra model call); the local pass in repairGeometry shrinks/moves first
+      if (!needsModelRepair && checked.summary.localFixed) {
+        console.log(`[repair] model repair avoided: ${checked.summary.localFixed} overlap/bounds fix(es) made locally`);
+      }
 
       if (needsModelRepair) {
         // Do not spend a model call per broken scene: keep the engine-repaired scene and fix all of them in one call below.
@@ -875,9 +885,13 @@ async function orchestrateLessonGenerationInner(params: {
     });
   };
 
+  const examples = await getExampleScenes(routing.subject, lessonLang, cacheKey);
+  const exampleNote = examples.length
+    ? `\n\nGOOD SCENES from earlier lessons (layout and drawing style only; do not copy their content):\n${examples.join('\n')}`
+    : '';
   await streamModelText({
     cfg: { provider, model, tier, customEndpoint },
-    prompt: buildServerLessonPrompt({
+    ...(({ system, user }) => ({ system, prompt: user + exampleNote }))(buildServerLessonPromptParts({
       topic,
       plan,
       inlinePlan: !plan,
@@ -885,7 +899,7 @@ async function orchestrateLessonGenerationInner(params: {
       lang: lessonLang,
       attachmentNote,
       routing,
-    }),
+    })),
     attachment,
     signal,
     onText: (full) => {

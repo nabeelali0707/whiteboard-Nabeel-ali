@@ -8,7 +8,7 @@
 const Layout=(function(){
   const CONFIG={W:960,H:560,margin:6,minFont:20,minGap:40,minOverlap:60,throughMin:2};
   const isDS=k=>k==='mascot'||k==='bubble'||k==='array'||k==='list'||k==='tree'||k==='stack'||k==='queue'||k==='net'||k==='code';   // their boxes are not containers
-  const isLine=k=>k==='arrow'||k==='line',isShape=k=>k==='box'||k==='circle'||k==='icon'||k==='path'||k==='graph'||['group','ellipse','poly','diamond','cylinder','cloud','star','angle','brace','pill','circuit','equation','numberline','bars','pie','table','timeline','grid','flowchart','sequence','chemistry','geometry','formula','organic'].includes(k);
+  const isLine=k=>k==='arrow'||k==='line',isShape=k=>k==='box'||k==='circle'||k==='icon'||k==='path'||k==='graph'||['group','ellipse','poly','diamond','cylinder','cloud','star','angle','brace','pill','circuit','equation','numberline','bars','pie','table','timeline','grid','flowchart','sequence','chemistry','geometry','formula','organic','turtle'].includes(k);
   const area=r=>Math.max(0,r[2]-r[0])*Math.max(0,r[3]-r[1]);
   const cx=r=>(r[0]+r[2])/2,cy=r=>(r[1]+r[3])/2;
   const inter=(a,b)=>[Math.max(a[0],b[0]),Math.max(a[1],b[1]),Math.min(a[2],b[2]),Math.min(a[3],b[3])];
@@ -248,8 +248,24 @@ const Layout=(function(){
       }
       return next;
     });
-    const remainingErrors=res.issues.filter(i=>i.type==='overlap'||i.type==='out-of-bounds');
-    return{draw:updated,nudged:res.moves.length,issues:res.issues,remainingErrors};
+    const bad=i=>i.type==='overlap'||i.type==='out-of-bounds';
+    const probs=d=>checkScene(estimateSceneBoxes(d,prior.centers,'cur').boxes,{earlier:prior.boxes}).filter(bad);
+    /* Local fix before any model repair: per remaining problem, try shrinking the later element a step, then moving it to the nearest
+     * free spot below the title row; keep a change only if the problem count drops. ponytail: no tag-side flip (the estimator has no side), add if tags still collide. */
+    let out=updated,cur=probs(out),fixed=0;
+    const idOf=(e,k)=>e&&e.id!=null?String(e.id):`cur_${k}`;
+    for(const id of [...new Set(cur.map(i=>i.a))]){
+      const k=out.findIndex((e,j)=>idOf(e,j)===id),e=out[k];if(k<0||!e||!Array.isArray(e.at))continue;
+      const shrunk={...e};let ch=false;
+      for(const [key,min] of [['size',.8],['w',1],['h',.8],['r',.5]])if(+e[key]>min){shrunk[key]=Math.max(min,Math.round(e[key]*.8*100)/100);ch=true}
+      if(e.t==='text'&&e.size==='l'){shrunk.size='m';ch=true}
+      const cands=ch?[shrunk]:[];
+      const box=estimateSceneBoxes([e],new Map(),'x').boxes[0],hh=box?(box.bbox[3]-box.bbox[1])/2/CELL:.5;
+      const spots=[];for(let x=1;x<=11;x+=.5)for(let y=1+hh+.1;y<=6.5;y+=.5)spots.push([x,y]);
+      spots.sort((p,q)=>Math.hypot(p[0]-e.at[0],p[1]-e.at[1])-Math.hypot(q[0]-e.at[0],q[1]-e.at[1]));
+      for(const at of spots.slice(0,60))cands.push({...(ch?shrunk:e),at});
+      for(const c of cands){const t=out.slice();t[k]=c;const n=probs(t);if(n.length<cur.length){out=t;cur=n;fixed++;break}}}
+    return{draw:out,nudged:res.moves.length,issues:res.issues,remainingErrors:cur,localFixed:fixed};
   }
   return{CONFIG,checkScene,nudgeScene,separate,frameScene,LAYOUTS,SLOTS,cellRect,arrange,crowding,annotation,estimateSceneBoxes,repairGeometry}})();
 const checkScene=Layout.checkScene;

@@ -1,7 +1,7 @@
 /* Pure, bounded figure geometry. Model fields become SVG paths, never markup. */
 const Figures=(()=>{
   const colors=['ink','blue','red','green','orange','purple'];
-  const kinds=new Set(['group','ellipse','poly','diamond','cylinder','cloud','star','angle','brace','pill','circuit','equation','numberline','bars','pie','table','timeline','grid','flowchart','sequence','chemistry','geometry','formula','organic']);
+  const kinds=new Set(['group','ellipse','poly','diamond','cylinder','cloud','star','angle','brace','pill','circuit','equation','numberline','bars','pie','table','timeline','grid','flowchart','sequence','chemistry','geometry','formula','organic','turtle']);
   const num=(v,d=0)=>typeof v==='number'&&Number.isFinite(v)?v:d;
   const cap=(v,lo=0,hi=100)=>Math.max(lo,Math.min(hi,v));
   const point=(v,d=[50,50])=>Array.isArray(v)&&v.length>=2&&v.slice(0,2).every(x=>typeof x==='number'&&Number.isFinite(x))?v.slice(0,2).map(x=>cap(x)):d.slice();
@@ -67,8 +67,42 @@ const Figures=(()=>{
   const rect=(at,w,h,c='ink',fill=false,n)=>({s:'rect',at,w,h,c,fill,n});
   const circle=(at,r,c='ink',fill=false,n)=>({s:'circle',at,r,c,fill,n});
   const arrowSeg=(a,b,c='ink')=>{const dx=b[0]-a[0],dy=b[1]-a[1],L=Math.hypot(dx,dy)||1,ux=dx/L,uy=dy/L,nx=-uy,ny=ux,ah=3.2;return[line(a,b,c),{s:'path',d:`M ${fmt(b[0]-ux*ah+nx*ah*.65)} ${fmt(b[1]-uy*ah+ny*ah*.65)} L ${pt(b)} L ${fmt(b[0]-ux*ah-nx*ah*.65)} ${fmt(b[1]-uy*ah-ny*ah*.65)}`,c}]};
+  /* Turtle program, run here, never as code: JSON commands with loops, so symmetric drawings come out exact.
+     fd/bk n, rt/lt deg, arc r deg (r>0 turns left), circle r, pu, pd, goto x y, seth deg, color c, fill true|false,
+     name "id" (names the next stroke), text "s" [size], repeat n [cmds]. Any units: the result is fitted to 0..100. */
+  function turtle(e,c0){
+    let x=0,y=0,a=0,down=true,c=c0,fill=false,nm,ops=0,run=null;const used={};const runs=[],texts=[];
+    const end=()=>{if(run&&run.pts.length>1)runs.push(run);run=null};
+    const to=(nx,ny)=>{if(down){if(!run){run={pts:[[x,y]],c,fill,n:nm};nm=undefined}run.pts.push([nx,ny])}x=nx;y=ny};
+    const fd=d=>{const r=a*Math.PI/180;to(x+Math.cos(r)*d,y+Math.sin(r)*d)};
+    function exec(cmds,depth){if(!Array.isArray(cmds)||depth>5)return;
+      for(const cmd of cmds.slice(0,200)){if(!Array.isArray(cmd)||++ops>6000||runs.length>40)return;
+        const [op,p,q]=cmd,n=v=>cap(num(v,0),-1000,1000);
+        if(op==='fd'||op==='forward')fd(n(p));else if(op==='bk'||op==='back')fd(-n(p));
+        else if(op==='rt'||op==='right')a+=n(p);else if(op==='lt'||op==='left')a-=n(p);else if(op==='seth')a=n(p);
+        else if(op==='arc'||op==='circle'){const r=n(p),deg=op==='circle'?360:cap(num(q,90),-720,720),k=Math.max(2,Math.ceil(Math.abs(deg)/10)),th=deg/k,ch=2*Math.abs(r)*Math.sin(Math.abs(th)*Math.PI/360)*Math.sign(th),dir=r>=0?-1:1;
+          for(let i=0;i<k;i++){a+=dir*th/2;fd(ch);a+=dir*th/2}}
+        else if(op==='pu'||op==='penup'){end();down=false}else if(op==='pd'||op==='pendown')down=true;
+        else if(op==='goto')to(n(p),n(q));
+        else if(op==='color'){end();c=color(p,c0)}else if(op==='fill'){end();fill=p!==false}
+        else if(op==='name'){end();const b=name(p);if(b){used[b]=(used[b]||0)+1;nm=used[b]>1?b+used[b]:b}}   // a name inside a loop: petal, petal2, petal3...
+        else if(op==='text'&&typeof p==='string'&&p.trim())texts.push({text:p,at:[x,y],c,size:num(q,8)});
+        else if(op==='repeat'){const k=cap(Math.round(num(p,0)),0,360);for(let i=0;i<k&&ops<=6000;i++)exec(q,depth+1)}
+      }}
+    exec(e.program||e.cmds,0);end();
+    const all=[...runs.flatMap(r=>r.pts),...texts.map(t=>t.at)];if(!all.length)return[];
+    const b=box(all),k=88/Math.max(b[2]-b[0],b[3]-b[1],1e-9),m=p=>[50+(p[0]-(b[0]+b[2])/2)*k,50+(p[1]-(b[1]+b[3])/2)*k];
+    const ps=[];
+    for(const r of runs){const pts=r.pts.map(m);
+      // a path takes at most 160 commands: long strokes go out in pieces (a piece too long to close is not filled)
+      for(let i=0;i<pts.length-1;i+=149){const seg=pts.slice(i,i+150),whole=seg.length===pts.length;
+        ps.push({s:'path',d:'M '+seg.map(pt).join(' L ')+(whole&&r.fill?' Z':''),c:r.c,fill:whole&&r.fill,n:i?undefined:r.n})}}
+    for(const t of texts)ps.push(text(t.text,m(t.at),t.c,t.size));
+    return ps;
+  }
   function presets(e){
     const c=color(e.color),fill=e.fill===true,t=e.t,ps=[];
+    if(t==='turtle')return turtle(e,c);
     if(t==='ellipse'){const rx=Math.max(.01,num(e.rx,1.5)),ry=Math.max(.01,num(e.ry,1));return[{s:'ellipse',at:[50,50],rx:44*rx/Math.max(rx,ry),ry:44*ry/Math.max(rx,ry),c,fill}]}
     if(t==='poly'||t==='diamond'||t==='star'){
       let pts=e.pts;
@@ -335,11 +369,12 @@ const Figures=(()=>{
     if(typeof source!=='string'||source.length>256)return null;
     const tokens=source.match(/(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?|[a-z]+|[^\s]/g)||[];
     if(!tokens.length||tokens.length>128)return null;
-    let pos=0,depth=0;const fns={sin:Math.sin,cos:Math.cos,tan:Math.tan,exp:Math.exp,log:Math.log,sqrt:Math.sqrt,abs:Math.abs};
+    let pos=0,depth=0;const fns={sin:Math.sin,cos:Math.cos,tan:Math.tan,exp:Math.exp,log:Math.log,ln:Math.log,sqrt:Math.sqrt,abs:Math.abs};
     const accept=t=>tokens[pos]===t&&(pos++,true),need=t=>{if(!accept(t))throw Error('syntax')};
     function atom(){if(++depth>24)throw Error('depth');let f;const t=tokens[pos++];
       if(t==='('){f=expression();need(')')}
       else if(t==='x')f=x=>x;
+      else if(t==='pi'||t==='e'){const n=t==='pi'?Math.PI:Math.E;f=()=>n}
       else if(Object.hasOwn(fns,t)){need('(');const a=expression();need(')');f=x=>fns[t](a(x))}
       else if(t&&/^(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?$/.test(t)&&Number.isFinite(+t)){const n=+t;f=()=>n}
       else throw Error('token');depth--;return f;
