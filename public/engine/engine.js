@@ -212,6 +212,10 @@ function textW(str,size){const n=svgEl('text',{'font-size':size});n.style.fontFa
   const w=n.getComputedTextLength();n.remove();return w&&isFinite(w)?w:str.length*size*.42}
 // a label must fit its shape: shrink the text down to 22px, and report the width it still needs (the shape grows to it)
 function fitLabel(str,size,maxW){const w=textW(str,size);if(w<=maxW)return{size,w};const s=Math.max(22,Math.floor(size*maxW/w));return{size:s,w:w*s/size}}
+/* a long label in a shape reads better on two balanced lines than shrunk to fit one */
+function shapeLines(str,size,maxW,room){const words=str.split(' ');if(words.length<2||room<size*2.4||textW(str,size)<=maxW)return[str];
+  let best=null;for(let i=1;i<words.length;i++){const lines=[words.slice(0,i).join(' '),words.slice(i).join(' ')],w=Math.max(...lines.map(l=>textW(l,size)));if(!best||w<best.w)best={lines,w}}return best.lines}
+const widest=(lines,size)=>lines.reduce((a,b)=>textW(b,size)>textW(a,size)?b:a);
 const wrapWords=(s,max=20,n=3)=>{const out=[];let cur='';for(const x of String(s).split(/\s+/).filter(Boolean)){if(cur&&(cur+' '+x).length>max){out.push(cur);cur=x}else cur=cur?cur+' '+x:x}if(cur)out.push(cur);return out.slice(0,n)};
 /* comic speech bubble centred at c, its tail pointing at tip (a kids'-show staple: the mascot or a thing "talks") */
 function bubbleSize(lines,size=28){return[Math.max(...lines.map(l=>textW(l,size)))+40,lines.length*34+24]}
@@ -329,19 +333,19 @@ function buildEl(el){
     const p=addText(E,str,c[0],c[1]+size*.32,size,color,{align:el.align==='left'?'left':'center'});
     if(el.underline)addPath(E,`M${PT([p.x0,c[1]+size*.32+12])} ${wob([p.x0,c[1]+size*.32+12],[p.x0+p.wd,c[1]+size*.32+9],r,3)}`,color,{w:4});
     return E}
-  if(t==='box'||t==='circle'){const c=refPt(el.at,[480,280]);E.center=c;let d,lbl=el.label!=null&&el.label!==''?String(el.label).slice(0,40):'',ls;
+  if(t==='box'||t==='circle'){const c=refPt(el.at,[480,280]);E.center=c;let d,lbl=el.label!=null&&el.label!==''?String(el.label).slice(0,40):'',ls,lines=[lbl];
     if(t==='box'){let w=clamp(+el.w||2,.4,11)*CELL;const h=clamp(+el.h||1.2,.4,6.5)*CELL;ls=lbl.length<=2?46:w<150?30:34;
-      if(lbl){const f=fitLabel(lbl,ls,w-24);ls=f.size;w=Math.min(11*CELL,Math.max(w,f.w+28))}   // the label always fits inside
+      if(lbl){lines=shapeLines(lbl,ls,w-24,h);const f=fitLabel(widest(lines,ls),ls,w-24);ls=f.size;w=Math.min(11*CELL,Math.max(w,f.w+28))}   // the label always fits inside
       const x0=c[0]-w/2,y0=c[1]-h/2,x1=c[0]+w/2,y1=c[1]+h/2;
       if(el.round){const rd=Math.min(18,w*.2,h*.25);
         d=`M${f1(x0+rd)} ${f1(y0)} L${f1(x1-rd)} ${f1(y0)} Q${f1(x1)} ${f1(y0)} ${f1(x1)} ${f1(y0+rd)} L${f1(x1)} ${f1(y1-rd)} Q${f1(x1)} ${f1(y1)} ${f1(x1-rd)} ${f1(y1)} L${f1(x0+rd)} ${f1(y1)} Q${f1(x0)} ${f1(y1)} ${f1(x0)} ${f1(y1-rd)} L${f1(x0)} ${f1(y0+rd)} Q${f1(x0)} ${f1(y0)} ${f1(x0+rd)} ${f1(y0)} Z`;
       }else{const j=()=>(r()*2-1)*2.2,q=[[x0+j(),y0+j()],[x1+j(),y0+j()],[x1+j(),y1+j()],[x0+j(),y1+j()]];d='M'+PT(q[0]);
         for(let i=1;i<=4;i++)d+=' '+wob(q[i-1],q[i%4],r,2.2);d+=' L'+PT([q[0][0]+(q[1][0]-q[0][0])*.05,q[0][1]])}}
     else{let rr=clamp(+el.r||1,.3,3.5)*CELL;ls=lbl.length<=2?46:rr<70?28:34;const a0=r()*6.28,n=10,pts=[];
-      if(lbl){const f=fitLabel(lbl,ls,rr*1.7-10);ls=f.size;rr=Math.min(3.5*CELL,Math.max(rr,(f.w+14)/1.7))}   // a chord near the middle is about 1.7 r wide
+      if(lbl){lines=shapeLines(lbl,ls,rr*1.7-10,rr*1.6);const f=fitLabel(widest(lines,ls),ls,rr*1.7-10);ls=f.size;rr=Math.min(3.5*CELL,Math.max(rr,(f.w+14)/1.7))}   // a chord near the middle is about 1.7 r wide
       for(let i=0;i<=n;i++){const a=a0+i*(2*Math.PI*1.06/n),k=1+(r()-.5)*.06;pts.push([c[0]+rr*k*Math.cos(a),c[1]+rr*k*Math.sin(a)])}
       d=smooth(pts)}
-    addPath(E,d,color,{fill:1});if(lbl)label(E,lbl,c[0],c[1],ls,color);return E}
+    addPath(E,d,color,{fill:1});if(lbl)lines.forEach((ln,i)=>label(E,ln,c[0],c[1]+(i-(lines.length-1)/2)*ls*1.15,ls,color));return E}
   if(t==='bubble'){const lines=wrapWords(String(el.text||el.label||'').slice(0,70));if(!lines.length){E.g.remove();return null}
     const c=refPt(el.at,[700,140]),to=refPt(el.to,null),[bw,bh]=bubbleSize(lines);E.center=c;
     let tip=[c[0]-bw*.25,c[1]+bh/2+34];   // no target: the tail points down-left
