@@ -33,6 +33,8 @@ PLACEMENT
 - Arrows, lines, tags and highlights take no span: they point at ids with "from"/"to"/"target".
 - Give figures a short unique "id" (letters, digits, underscore) and draw them before anything that points at them.
 
+INSIDE "group" parts, coordinates are 0..100 and "at" is the CENTRE of a rect, circle or ellipse.
+
 BASIC ELEMENTS (colors: ink, blue, red, green, orange, purple)
 - {"t":"text","text":"...","at":"B6:K6","size":"m"}   sizes s|m|l|xl
 - {"t":"box","id":"a","at":"B3:D4","label":"Input","color":"blue"}   also "pill","circle","diamond","cylinder","cloud","ellipse"

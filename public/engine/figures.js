@@ -44,7 +44,7 @@ const Figures=(()=>{
     if(p.s==='path'){const q=path(p.d);return q?{...base,...q}:null}
     if(p.s==='text'){
       if(typeof p.text!=='string'||!p.text.trim())return null;
-      const text=Array.from(p.text).slice(0,22).join(''),size=cap(num(p.size,10),2,24);
+      const text=Array.from(p.text).slice(0,34).join(''),size=cap(num(p.size,10),2,24);
       return{...base,s:'text',text,at,size,bbox:[at[0]-text.length*size*.3,at[1]-size*.6,at[0]+text.length*size*.3,at[1]+size*.6]};
     }
     if(p.s==='line'){if(!Array.isArray(p.from)||!Array.isArray(p.to))return null;const a=point(p.from),b=point(p.to);d=`M ${pt(a)} L ${pt(b)}`;bbox=box([a,b])}
@@ -63,7 +63,7 @@ const Figures=(()=>{
     return{...base,d,bbox};
   }
   const line=(a,b,c='ink',n)=>({s:'line',from:a,to:b,c,n});
-  const text=(value,at,c='ink',size=9)=>({s:'text',text:String(value??'').slice(0,22),at,c,size});
+  const text=(value,at,c='ink',size=9)=>({s:'text',text:String(value??'').slice(0,34),at,c,size});
   const rect=(at,w,h,c='ink',fill=false,n)=>({s:'rect',at,w,h,c,fill,n});
   const circle=(at,r,c='ink',fill=false,n)=>({s:'circle',at,r,c,fill,n});
   const arrowSeg=(a,b,c='ink')=>{const dx=b[0]-a[0],dy=b[1]-a[1],L=Math.hypot(dx,dy)||1,ux=dx/L,uy=dy/L,nx=-uy,ny=ux,ah=3.2;return[line(a,b,c),{s:'path',d:`M ${fmt(b[0]-ux*ah+nx*ah*.65)} ${fmt(b[1]-uy*ah+ny*ah*.65)} L ${pt(b)} L ${fmt(b[0]-ux*ah-nx*ah*.65)} ${fmt(b[1]-uy*ah-ny*ah*.65)}`,c}]};
@@ -119,7 +119,7 @@ const Figures=(()=>{
       return ps;
     }
     if(t==='equation'){
-      const lines=(Array.isArray(e.lines)?e.lines:[e.text||e.label||'E = mc²']).filter(Boolean).slice(0,4).map(s=>String(s).slice(0,22));
+      const lines=(Array.isArray(e.lines)?e.lines:[e.text||e.label||'E = mc²']).filter(Boolean).slice(0,4).map(s=>String(s).slice(0,34));
       const h=Math.max(44,lines.length*20+16);
       ps.push({s:'path',d:`M 10 ${50-h/2+6} Q 10 ${50-h/2} 16 ${50-h/2} H 84 Q 90 ${50-h/2} 90 ${50-h/2+6} V ${50+h/2-6} Q 90 ${50+h/2} 84 ${50+h/2} H 16 Q 10 ${50+h/2} 10 ${50+h/2-6} Z`,c,fill:true,n:'frame'});
       lines.forEach((ln,i)=>{
@@ -191,10 +191,11 @@ const Figures=(()=>{
       if(ck==='reaction'){
         const reac=(Array.isArray(e.reactants)?e.reactants:[e.reactant||'A + B']).join(' + ').slice(0,22);
         const prod=(Array.isArray(e.products)?e.products:[e.product||'C']).join(' + ').slice(0,22);
-        ps.push(rect([22,52],30,22,'blue',true,'reactant'),text(reac,[22,55],'blue',8),rect([78,52],30,22,'green',true,'product'),text(prod,[78,55],'green',8));
-        ps.push(...arrowSeg([38,52],[62,52],'ink'));
-        if(e.reversible)ps.push(...arrowSeg([62,58],[38,58],'orange'));
-        if(e.reagent)ps.push(text(String(e.reagent).slice(0,16),[50,42],'orange',7.5));
+        const fit=s=>Math.min(8,34/Math.max(1,s.length*.58));   // the formula stays inside its box
+        ps.push(rect([20,52],38,22,'blue',true,'reactant'),text(reac,[20,54],'blue',fit(reac)),rect([80,52],38,22,'green',true,'product'),text(prod,[80,54],'green',fit(prod)));
+        ps.push(...arrowSeg([41,52],[59,52],'ink'));
+        if(e.reversible)ps.push(...arrowSeg([59,58],[41,58],'orange'));
+        if(e.reagent)ps.push(text(String(e.reagent).slice(0,16),[50,32],'orange',7.5));
         return ps;
       }
       if(ck==='chain'){
