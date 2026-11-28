@@ -120,3 +120,22 @@ export const FIXTURES = {
     ],
   },
 };
+
+// quiz_me arguments, for /mcp/test-host?topic=quiz
+export const QUIZ = {
+  title: 'Binary search check',
+  questions: [
+    {
+      question: 'The middle item is smaller than the target. What moves?',
+      options: ['low moves to mid + 1', 'high moves to mid - 1', 'nothing moves'],
+      correctIndex: 0,
+      explanation: 'Everything up to mid is too small, so low jumps past it.',
+    },
+    {
+      question: 'What must be true of the list first?',
+      options: ['It is short', 'It is sorted'],
+      correctIndex: 1,
+      explanation: 'Throwing away half only works when the order is known.',
+    },
+  ],
+};

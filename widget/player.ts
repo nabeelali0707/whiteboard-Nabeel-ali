@@ -1,12 +1,13 @@
 // In-chat whiteboard player (MCP Apps view). Runs inside the ChatGPT / Claude sandboxed iframe.
 // The engine scripts (public/engine/*.js) are inlined before this bundle and expose window.WT_ENGINE.
 import { App } from '@modelcontextprotocol/ext-apps';
+import { renderQuiz, type Quiz } from './quiz.ts';
 
 type Scene = { say: string; clear?: boolean; draw?: Array<Record<string, unknown>>; pause?: number };
-type Lesson = { title?: string; lang?: string; scenes: Scene[] };
+type Lesson = { title?: string; lang?: string; scenes: Scene[]; startAt?: number };
 
 type Engine = {
-  S: Record<string, unknown> & { token: number; drawScene: number; idx: number; paused: boolean; lang: string };
+  S: Record<string, unknown> & { token: number; drawScene: number; idx: number; paused: boolean; lang: string; els?: Array<{ o: Element; src?: Record<string, unknown> }> };
   clearNow: () => void;
   drawEl: (el: Record<string, unknown>, tok: number, instant: boolean) => Promise<void>;
   fontsReady: () => Promise<void>;
@@ -33,6 +34,10 @@ const ui = {
   replay: $<HTMLButtonElement>('replay'),
   full: $<HTMLButtonElement>('full'),
   status: $('status'),
+  quiz: $('quiz'),
+  ask: $('ask'),
+  askSend: $<HTMLButtonElement>('askSend'),
+  askClose: $<HTMLButtonElement>('askClose'),
 };
 
 function setStatus(text: string | null) {
@@ -71,6 +76,7 @@ async function showScene(i: number) {
   idx = i;
   sceneDone = false;
   const scene = scenes[i];
+  ui.ask.hidden = true;
   ui.caption.textContent = scene.say || '';
   refreshControls();
   fitHeight();
@@ -118,19 +124,41 @@ async function showScene(i: number) {
   }
 }
 
+/** The tool result is either a lesson (draw_lesson, continue_lesson) or a quiz (quiz_me). */
+function load(data: unknown) {
+  const quiz = data as (Quiz & { kind?: string }) | undefined;
+  if (quiz?.kind === 'quiz' && quiz.questions?.length) loadQuiz(quiz);
+  else loadLesson(data);
+}
+
+function loadQuiz(quiz: Quiz) {
+  token++; // stops any drawing in progress
+  lesson = null;
+  document.body.classList.add('quizzing');
+  ui.title.textContent = quiz.title || 'Quiz';
+  setStatus(null);
+  renderQuiz(ui.quiz, quiz, {
+    setCounter: (text) => (ui.counter.textContent = text),
+    resized: () => ui.quiz.scrollTo(0, 0),
+    send: canSend() ? sendToChat : undefined,
+  });
+}
+
 function loadLesson(data: unknown) {
   const l = data as Lesson | undefined;
   if (!l || !Array.isArray(l.scenes) || !l.scenes.length) {
     setStatus('No lesson to show.');
     return;
   }
+  document.body.classList.remove('quizzing');
   lesson = l;
   const E = engine();
   if (E) E.S.lang = l.lang || 'en';
   ui.title.textContent = l.title || 'Whiteboard lesson';
   setStatus(null);
   playing = true;
-  void showScene(0);
+  // a continued board starts at the new scenes; Back still reaches the earlier ones
+  void showScene(Math.min(Math.max(0, l.startAt || 0), l.scenes.length - 1));
 }
 
 ui.play.onclick = () => {
@@ -149,6 +177,41 @@ ui.replay.onclick = () => {
   void showScene(0);
 };
 
+// Click a drawn thing to ask about it. Nothing is sent until the user presses the button that appears.
+const POINTER_KINDS = new Set(['arrow', 'line']);
+function elementAt(x: number, y: number) {
+  const els = engine()?.S.els || [];
+  const found = document
+    .elementsFromPoint(x, y)
+    .filter((n) => n.classList.contains('hit'))
+    .map((n) => ({ E: els.find((e) => e.o.contains(n)), box: n.getBoundingClientRect() }))
+    .filter((f) => f.E?.src);
+  // the smallest thing under the pointer, preferring figures over the arrows that cross them
+  const area = (f: (typeof found)[number]) => f.box.width * f.box.height + (POINTER_KINDS.has(String(f.E!.src!.t)) ? 1e9 : 0);
+  return found.sort((a, b) => area(a) - area(b))[0]?.E?.src;
+}
+
+let question = '';
+document.getElementById('board')!.addEventListener('click', (ev) => {
+  const src = lesson && canSend() ? elementAt(ev.clientX, ev.clientY) : undefined;
+  if (!src) {
+    ui.ask.hidden = true;
+    return;
+  }
+  const name = String(src.label || src.text || src.id || src.t).slice(0, 60);
+  question = `Explain "${name}" in more detail. It is in scene ${idx + 1} of the whiteboard lesson "${lesson!.title || ''}".`;
+  ui.askSend.textContent = `Ask about “${name}”`;
+  ui.askSend.disabled = false;
+  ui.ask.hidden = false;
+  if (playing) ui.play.click(); // hold the lesson while the user decides
+});
+ui.askSend.onclick = async () => {
+  ui.askSend.disabled = true;
+  if (await sendToChat(question)) ui.ask.hidden = true;
+  else ui.askSend.textContent = 'Could not send';
+};
+ui.askClose.onclick = () => (ui.ask.hidden = true);
+
 // Bind the engine to this page's SVG board.
 (window as unknown as { WT_BIND_BOARD?: (refs: Record<string, Element | null>) => void }).WT_BIND_BOARD?.({
   board: document.getElementById('board'),
@@ -158,7 +221,17 @@ ui.replay.onclick = () => {
   penBody: document.getElementById('penBody'),
 });
 
-const app = new App({ name: 'Whiteboard Teacher', version: '0.2.0' }, {}, { autoResize: true });
+const app = new App({ name: 'Whiteboard Teacher', version: '0.3.0' }, {}, { autoResize: true });
+
+const canSend = () => Boolean(app.getHostCapabilities()?.message);
+async function sendToChat(text: string) {
+  try {
+    const res = await app.sendMessage({ role: 'user', content: [{ type: 'text', text }] });
+    return !res.isError;
+  } catch {
+    return false;
+  }
+}
 app.addEventListener('toolinput', () => {
   if (!lesson) setStatus('Drawing your lesson…');
 });
@@ -167,7 +240,7 @@ app.addEventListener('toolresult', (params) => {
     setStatus('That lesson could not be drawn. The assistant can try again.');
     return;
   }
-  loadLesson((params as { structuredContent?: unknown }).structuredContent);
+  load((params as { structuredContent?: unknown }).structuredContent);
 });
 
 // Chat columns are wide, so a board sized by width alone pushes the captions and buttons out of view.

@@ -1,9 +1,9 @@
 // Dev-only stand-in for ChatGPT / Claude: connects to our /mcp server like a real MCP Apps host,
-// calls draw_lesson (?topic=engine|rag|parabola|photosynthesis|binary), loads the widget resource into a sandboxed iframe and drives it with AppBridge.
+// calls draw_lesson (?topic=engine|rag|parabola|photosynthesis|binary) quiz_me (?topic=quiz) or draw + continue_lesson (?topic=continue), loads the widget resource into a sandboxed iframe and drives it with AppBridge.
 // Open http://127.0.0.1:3100/mcp/test-host while the dev server runs.
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { AppBridge, PostMessageTransport } from '@modelcontextprotocol/ext-apps/app-bridge';
-import { FIXTURES } from './fixtures.ts';
+import { FIXTURES, QUIZ } from './fixtures.ts';
 
 const log = (msg: string) => {
   const el = document.getElementById('log')!;
@@ -22,8 +22,14 @@ async function main() {
   if (!tool || !uri) throw new Error('draw_lesson has no widget');
 
   const wanted = new URLSearchParams(location.search).get('topic') as keyof typeof FIXTURES;
-  const args = FIXTURES[wanted] || FIXTURES.photosynthesis;
-  const result = await client.callTool({ name: 'draw_lesson', arguments: args });
+  const quiz = (wanted as string) === 'quiz';
+  const args = quiz ? QUIZ : FIXTURES[wanted] || FIXTURES.photosynthesis;
+  let result = await client.callTool({ name: quiz ? 'quiz_me' : 'draw_lesson', arguments: args });
+  if ((wanted as string) === 'continue') {
+    const { lessonId } = result.structuredContent as { lessonId: string };
+    result = await client.callTool({ name: 'continue_lesson', arguments: { lesson_id: lessonId, scenes: FIXTURES.rag.scenes.slice(1, 3) } });
+    log('continued the board with 2 more scenes');
+  }
   log(`tool result: ${(result.content as Array<{ text?: string }>)[0]?.text?.split('\n')[0]}`);
 
   for (const c of result.content as Array<{ text?: string }>) {

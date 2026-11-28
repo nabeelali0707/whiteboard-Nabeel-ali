@@ -32,6 +32,22 @@ svg{display:block;width:100%;height:100%}
 .caption{min-height:44px;padding:10px 16px;border-top:2px solid var(--edge);text-align:center;font-weight:500;line-height:1.35;background:#ECE8DA}
 .controls{display:flex;gap:8px;justify-content:center;padding:8px;border-top:2px solid var(--edge)}
 button[hidden]{display:none}
+button.primary{background:var(--lime)}
+.hit{cursor:pointer;pointer-events:all}
+.hit:hover{stroke:#1D4ED8;stroke-width:2.5;stroke-dasharray:7 5;fill:rgba(29,78,216,.08)}
+.ask{position:absolute;left:0;right:0;bottom:10px;display:flex;gap:6px;justify-content:center;padding:0 10px}
+.ask[hidden]{display:none}
+.quiz{display:none;flex-direction:column;gap:8px;padding:14px 16px;max-height:440px;overflow-y:auto}
+.quizzing .stage,.quizzing .caption,.quizzing .controls{display:none}
+.quizzing .quiz{display:flex}
+.quiz p{margin:0}.quiz .q{font-size:17px;font-weight:700}.quiz .note{min-height:20px;color:var(--muted)}
+.quiz .score{font-size:44px;font-weight:700;text-align:center}.quiz .note,.quiz .row{text-align:center}
+.quiz .row{display:flex;gap:8px;justify-content:center}
+.quiz>button.primary{align-self:center}
+.quiz button.option{border-radius:12px;text-align:start;padding:9px 14px;font-size:14px}
+.quiz button.option:disabled{opacity:1;color:var(--ink)}
+.quiz button.right{background:#D7F0DD;border-color:#15803D}
+.quiz button.wrong{background:#F8DADA;border-color:#B91C1C}
 button{font:inherit;font-size:13px;font-weight:700;padding:6px 14px;border-radius:999px;border:2px solid var(--edge);background:#fff;cursor:pointer}
 button#play{background:var(--lime)}
 button:disabled{opacity:.4;cursor:default}
@@ -67,9 +83,11 @@ export function buildWidgetHtml(): string {
   <div class="stage">
     <svg id="board" viewBox="0 0 960 560" role="img" aria-label="Whiteboard lesson"><defs id="defs"></defs><g id="layer"></g>${PEN}</svg>
     <div class="status" id="status" hidden></div>
+    <div class="ask" id="ask" hidden><button id="askSend" class="primary"></button><button id="askClose" aria-label="Close">✕</button></div>
   </div>
   <div class="caption" id="caption" aria-live="polite" dir="auto"></div>
-  <div class="controls"><button id="replay">Replay</button><button id="prev">Back</button><button id="play">Pause</button><button id="next">Next</button><button id="full" hidden>Fullscreen</button></div>
+  <div class="controls" id="controls"><button id="replay">Replay</button><button id="prev">Back</button><button id="play">Pause</button><button id="next">Next</button><button id="full" hidden>Fullscreen</button></div>
+  <div class="quiz" id="quiz"></div>
 </div>
 <script>${inline(engine)}
 ;window.WT_DEMO=typeof SAMPLE!=='undefined'?SAMPLE:null;</script>
