@@ -1,0 +1,380 @@
+{
+ "topic": "How does binary search work?",
+ "title": "Binary Search Algorithm",
+ "lang": "en",
+ "plan": {
+  "title": "Binary Search Algorithm",
+  "lang": "en",
+  "goal": "Find items in sorted arrays efficiently by repeatedly halving the search space.",
+  "beats": [
+   "Finding a word in a dictionary by opening the middle page first.",
+   "Binary search requires a sorted collection to eliminate half the items instantly.",
+   "Set pointers at the very beginning and end of the array.",
+   "Calculate the middle index and compare its value to your target.",
+   "Shift your pointers to discard the half that cannot contain the target.",
+   "Loop while pointers do not cross, updating bounds based on mid comparisons.",
+   "This halves the search space each step, yielding logarithmic time complexity.",
+   "Forgetting to update pointers can cause infinite loops or missed elements.",
+   "Halving sorted data yields O(log n) searches by discarding impossible halves."
+  ],
+  "terms": [
+   "sorted array",
+   "lo",
+   "hi",
+   "mid",
+   "target",
+   "O(log n)"
+  ]
+ },
+ "provider": "gemini",
+ "generatedAt": "2026-11-07T09:48:20.655Z",
+ "scenes": [
+  {
+   "say": "Imagine finding a word in a dictionary. Do you check every single page from the start?",
+   "clear": true,
+   "draw": [
+    {
+     "t": "text",
+     "text": "Binary Search",
+     "at": [
+      6,
+      0.9
+     ],
+     "size": "xl",
+     "color": "blue",
+     "underline": true
+    },
+    {
+     "t": "icon",
+     "name": "book",
+     "at": [
+      6,
+      3.5
+     ],
+     "size": 2.5,
+     "label": "dictionary",
+     "color": "ink",
+     "id": "bk"
+    },
+    {
+     "t": "highlight",
+     "target": "bk",
+     "color": "orange",
+     "pulse": true
+    }
+   ],
+   "pause": 2,
+   "beat": 1
+  },
+  {
+   "say": "Binary search requires a sorted array, a line of items ordered from smallest to largest, to work its magic.",
+   "clear": true,
+   "draw": [
+    {
+     "t": "text",
+     "text": "Sorted Array",
+     "at": [
+      6,
+      0.9
+     ],
+     "size": "xl",
+     "color": "blue",
+     "underline": true
+    },
+    {
+     "t": "array",
+     "at": [
+      6,
+      3.5
+     ],
+     "items": [
+      2,
+      5,
+      8,
+      12,
+      15,
+      22,
+      30
+     ],
+     "indices": true,
+     "id": "arr"
+    },
+    {
+     "t": "highlight",
+     "target": "arr",
+     "color": "green",
+     "pulse": true
+    }
+   ],
+   "pause": 0,
+   "beat": 2
+  },
+  {
+   "say": "First, we set pointers named lo and hi at the very beginning and end of our array.",
+   "clear": false,
+   "draw": [
+    {
+     "t": "erase",
+     "target": "arr"
+    },
+    {
+     "t": "array",
+     "at": [
+      6,
+      3.5
+     ],
+     "items": [
+      2,
+      5,
+      8,
+      12,
+      15,
+      22,
+      30
+     ],
+     "indices": true,
+     "ptr": {
+      "lo": 0,
+      "hi": 6
+     },
+     "id": "arr"
+    }
+   ],
+   "pause": 0,
+   "beat": 3
+  },
+  {
+   "say": "Next, we calculate the middle index, called mid, and check its value against our target.",
+   "clear": false,
+   "draw": [
+    {
+     "t": "erase",
+     "target": "arr"
+    },
+    {
+     "t": "array",
+     "at": [
+      6,
+      3.5
+     ],
+     "items": [
+      2,
+      5,
+      8,
+      12,
+      15,
+      22,
+      30
+     ],
+     "indices": true,
+     "ptr": {
+      "lo": 0,
+      "mid": 3,
+      "hi": 6
+     },
+     "hl": [
+      3
+     ],
+     "id": "arr"
+    }
+   ],
+   "pause": 0,
+   "beat": 4
+  },
+  {
+   "say": "If our target is smaller than mid, we shift hi down to discard the upper half instantly.",
+   "clear": false,
+   "draw": [
+    {
+     "t": "erase",
+     "target": "arr"
+    },
+    {
+     "t": "array",
+     "at": [
+      6,
+      3.5
+     ],
+     "items": [
+      2,
+      5,
+      8,
+      12,
+      15,
+      22,
+      30
+     ],
+     "indices": true,
+     "ptr": {
+      "lo": 0,
+      "hi": 2
+     },
+     "hl": [
+      0,
+      1,
+      2
+     ],
+     "id": "arr"
+    }
+   ],
+   "pause": 0,
+   "beat": 5
+  },
+  {
+   "say": "We loop while these pointers do not cross, updating bounds with each comparison until we find our target.",
+   "clear": true,
+   "draw": [
+    {
+     "t": "text",
+     "text": "The Search Loop",
+     "at": [
+      6,
+      0.9
+     ],
+     "size": "xl",
+     "color": "blue",
+     "underline": true
+    },
+    {
+     "t": "code",
+     "at": [
+      6,
+      3.5
+     ],
+     "lines": [
+      "lo, hi = 0, len(arr) - 1",
+      "while lo <= hi:",
+      "    mid = (lo + hi) // 2"
+     ],
+     "mark": 2
+    }
+   ],
+   "pause": 0,
+   "beat": 6
+  },
+  {
+   "say": "This halving trick gives us O(log n) time complexity, meaning it scales incredibly fast for huge lists.",
+   "clear": true,
+   "draw": [
+    {
+     "t": "text",
+     "text": "Time Complexity",
+     "at": [
+      6,
+      0.9
+     ],
+     "size": "xl",
+     "color": "blue",
+     "underline": true
+    },
+    {
+     "t": "graph",
+     "at": [
+      6,
+      3.8
+     ],
+     "w": 6,
+     "h": 3.5,
+     "curve": "log",
+     "xlabel": "n",
+     "ylabel": "steps",
+     "color": "green"
+    }
+   ],
+   "pause": 0,
+   "beat": 7
+  },
+  {
+   "say": "Watch out: forgetting to update lo or hi correctly can cause an infinite loop!",
+   "clear": true,
+   "draw": [
+    {
+     "t": "text",
+     "text": "Common Mistake",
+     "at": [
+      6,
+      0.9
+     ],
+     "size": "xl",
+     "color": "blue",
+     "underline": true
+    },
+    {
+     "t": "icon",
+     "name": "cross",
+     "at": [
+      6,
+      3.5
+     ],
+     "size": 2.5,
+     "label": "infinite loop",
+     "color": "red",
+     "anim": "pulse",
+     "id": "err"
+    },
+    {
+     "t": "highlight",
+     "target": "err",
+     "color": "red",
+     "pulse": true
+    }
+   ],
+   "pause": 0,
+   "beat": 8
+  },
+  {
+   "say": "To recap, binary search cuts sorted data in half every step, giving lightning-fast O(log n) searches.",
+   "clear": true,
+   "draw": [
+    {
+     "t": "text",
+     "text": "Recap",
+     "at": [
+      6,
+      0.9
+     ],
+     "size": "xl",
+     "color": "blue",
+     "underline": true
+    },
+    {
+     "t": "array",
+     "at": [
+      6,
+      2.5
+     ],
+     "items": [
+      2,
+      5,
+      8,
+      12,
+      15,
+      22,
+      30
+     ],
+     "indices": true,
+     "ptr": {
+      "mid": 3
+     },
+     "hl": [
+      3
+     ],
+     "id": "rcap"
+    },
+    {
+     "t": "text",
+     "text": "O(log n) speed",
+     "at": [
+      6,
+      5.5
+     ],
+     "size": "l",
+     "color": "green",
+     "align": "center"
+    }
+   ],
+   "pause": 0,
+   "beat": 9
+  }
+ ]
+}

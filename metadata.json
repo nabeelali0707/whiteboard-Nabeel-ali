@@ -1,0 +1,6 @@
+{
+  "name": "Whiteboard Teacher",
+  "description": "Turn any question into an animated, voice-narrated whiteboard lesson with interactive diagrams, study notes, formulas, flashcards, and adaptive quizzes.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

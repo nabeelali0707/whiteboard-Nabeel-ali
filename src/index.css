@@ -1,0 +1,270 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  :root {
+    --font-display: "Bricolage Grotesque", system-ui, sans-serif;
+    --font-sans: "Plus Jakarta Sans", system-ui, sans-serif;
+    --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+    --paper: #F6F3EA;
+    --surface: #FFFFFF;
+    --surface-muted: #ECE8DA;
+    --ink: #1D1915;
+    --ink-muted: #5C5349;
+    --rule: #1D1915;
+    --cobalt: #3F6B0A;
+    --capk: 1;
+  }
+
+  .dark {
+    --paper: #13110F;
+    --surface: #1C1917;
+    --surface-muted: #26221F;
+    --ink: #F5F1E8;
+    --ink-muted: #A8A095;
+    --rule: #6B6358;
+    --cobalt: #C5E83A;
+  }
+
+  html {
+    font-family: var(--font-sans);
+    background-color: var(--paper);
+    color: var(--ink);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  body {
+    margin: 0;
+    background-color: var(--paper);
+    color: var(--ink);
+  }
+
+  h1, h2, h3, .font-display {
+    font-family: var(--font-display);
+  }
+
+  code, pre, .font-mono {
+    font-family: var(--font-mono);
+  }
+}
+
+/* Whiteboard SVG Animations (preserved from Whiteboard Teacher Engine) */
+.a-spin {
+  animation: wt-rot 4s linear infinite;
+}
+.a-bob {
+  animation: wt-bob 1.4s ease-in-out infinite;
+}
+.a-pulse {
+  animation: wt-grow 1.2s ease-in-out infinite;
+}
+.a-flash {
+  animation: wt-grow 0.45s ease-in-out 2;
+}
+.a-pop {
+  animation: wt-pop 0.5s cubic-bezier(0.3, 1.6, 0.5, 1) 1;
+}
+.flow {
+  animation: wt-march 0.9s linear infinite;
+}
+.paused .a-spin,
+.paused .a-bob,
+.paused .a-pulse,
+.paused .flow {
+  animation-play-state: paused;
+}
+
+@keyframes wt-rot {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes wt-bob {
+  50% {
+    transform: translateY(-10px);
+  }
+}
+@keyframes wt-grow {
+  50% {
+    transform: scale(1.12);
+  }
+}
+@keyframes wt-march {
+  to {
+    stroke-dashoffset: -24;
+  }
+}
+@keyframes wt-pop {
+  0% {
+    transform: scale(0.82);
+  }
+  60% {
+    transform: scale(1.1);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .a-pop,
+  .a-spin,
+  .a-bob,
+  .a-pulse,
+  .flow {
+    animation: none !important;
+  }
+}
+
+/* Click-to-ask hitboxes on drawn board elements */
+.hit {
+  cursor: help;
+  pointer-events: all;
+}
+.hit:hover {
+  stroke: #1D4ED8;
+  stroke-width: 2.5;
+  stroke-dasharray: 7 5;
+  fill: rgba(29, 78, 216, 0.08);
+}
+.picked {
+  filter: drop-shadow(0 0 6px rgba(29, 78, 216, 0.55));
+}
+
+/* Flashcard 3D Flip Utilities */
+.perspective-1000 {
+  perspective: 1000px;
+}
+.preserve-3d {
+  transform-style: preserve-3d;
+}
+.backface-hidden {
+  backface-visibility: hidden;
+}
+.rotate-y-180 {
+  transform: rotateY(180deg);
+}
+
+/* Print Study Guide */
+@media print {
+  body {
+    background: #FFFFFF !important;
+    color: #18181B !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+  .print-only {
+    display: block !important;
+  }
+  .print-break-inside-avoid {
+    break-inside: avoid;
+  }
+}
+
+/* ---------- Playful UI layer: highlighter, hard-shadow cards, floaters, marquee, reveal ---------- */
+:root {
+  --lime: #D6F24A;
+  --edge: #1D1915;
+}
+.dark {
+  --lime: #C5E83A;
+  --edge: #F5F1E8;
+}
+
+/* Marker-highlighted words; text stays dark for contrast on lime */
+.hl {
+  background: linear-gradient(transparent 12%, var(--lime) 12%, var(--lime) 92%, transparent 92%);
+  color: #1D1915;
+  padding: 0 0.2em;
+  margin: 0 -0.08em;
+  border-radius: 0.18em;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+  background-size: 0% 100%;
+  background-repeat: no-repeat;
+  animation: hl-sweep 0.7s 0.35s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+@keyframes hl-sweep {
+  to { background-size: 100% 100%; }
+}
+
+/* Chunky bordered buttons/cards with a hard offset shadow that "presses" on hover */
+.btn-hard, .card-hard {
+  border: 2px solid var(--edge);
+  box-shadow: 4px 4px 0 var(--edge);
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+.btn-hard:hover, .card-hard:hover {
+  transform: translate(2px, 2px);
+  box-shadow: 2px 2px 0 var(--edge);
+}
+.btn-hard:active {
+  transform: translate(4px, 4px);
+  box-shadow: 0 0 0 var(--edge);
+}
+.btn-lime { background: var(--lime); color: #1D1915; }
+
+/* Decorative floating icons */
+.floater {
+  position: absolute;
+  pointer-events: none;
+  animation: floater 6s ease-in-out infinite;
+}
+.floater.spin { animation: floater-spin 14s linear infinite; }
+@keyframes floater {
+  0%, 100% { transform: translateY(0) rotate(var(--r, 0deg)); }
+  50% { transform: translateY(-14px) rotate(calc(var(--r, 0deg) + 8deg)); }
+}
+@keyframes floater-spin {
+  to { transform: rotate(360deg); }
+}
+
+/* Ticker */
+.marquee { overflow: hidden; border-block: 2px solid var(--edge); background: var(--surface); }
+.marquee-track { display: flex; width: max-content; animation: marquee 32s linear infinite; }
+.marquee:hover .marquee-track { animation-play-state: paused; }
+@keyframes marquee { to { transform: translateX(-50%); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .floater, .marquee-track { animation: none !important; }
+  .hl { animation: none; background-size: 100% 100%; }
+}
+
+/* Static bordered panel (no press motion); buttons/links inside lists still lift */
+.panel-hard {
+  border: 2px solid var(--edge);
+  box-shadow: 4px 4px 0 var(--edge);
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+button.panel-hard:hover, a.panel-hard:hover {
+  transform: translate(2px, 2px);
+  box-shadow: 2px 2px 0 var(--edge);
+}
+
+/* Whole-site finish: dot-grid paper, outlined selects, lime focus */
+body {
+  background-image: radial-gradient(color-mix(in srgb, var(--ink) 13%, transparent) 1px, transparent 1px);
+  background-size: 22px 22px;
+}
+select, textarea { border: 2px solid var(--edge); border-radius: 0.6rem; }
+:focus-visible { outline: 3px solid var(--lime); outline-offset: 2px; box-shadow: 0 0 0 5px var(--edge); }
+::selection { background: var(--lime); color: #1D1915; }
+
+/* ---------- Motion polish (no color/theme changes) ---------- */
+html { scroll-behavior: smooth; }
+input, select, textarea {
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
+}
+/* Tactile press for plain buttons; hard-shadow buttons/panels keep their own press effect */
+:where(button):not(.btn-hard):not(.panel-hard):not(:disabled):active {
+  transform: scale(0.97);
+}
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

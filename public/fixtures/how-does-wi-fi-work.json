@@ -1,0 +1,980 @@
+{
+ "topic": "How does Wi-Fi work?",
+ "title": "How Wi-Fi Works: Radio Waves & Data",
+ "lang": "en",
+ "plan": {
+  "title": "How Wi-Fi Works: Radio Waves & Data",
+  "lang": "en",
+  "goal": "Explain how Wi-Fi uses radio waves to send digital data wirelessly.",
+  "beats": [
+   "Hook: Imagine invisible light carrying your texts.",
+   "Wi-Fi is a radio, not magic.",
+   "It uses 2.4 or 5 Gigahertz frequencies.",
+   "Data rides waves via modulation (QAM).",
+   "Packets carry addresses and error checks.",
+   "CSMA/CA prevents collisions on shared air.",
+   "Router bridges wireless to wired internet.",
+   "Encryption (WPA3) keeps data private.",
+   "Recap: Radio waves + protocols = wireless internet."
+  ],
+  "terms": [
+   "Radio Waves",
+   "Frequency Bands",
+   "Modulation",
+   "Data Packets",
+   "CSMA/CA",
+   "Wireless Router",
+   "Encryption"
+  ]
+ },
+ "provider": "openrouter",
+ "generatedAt": "2026-11-07T09:12:56.041Z",
+ "scenes": [
+  {
+   "say": "Imagine invisible light carrying your texts through the air.",
+   "clear": true,
+   "draw": [
+    {
+     "t": "text",
+     "text": "How Wi-Fi Works",
+     "at": [
+      6,
+      0.9
+     ],
+     "size": "xl",
+     "color": "blue",
+     "underline": true,
+     "cue": "invisible light"
+    },
+    {
+     "t": "icon",
+     "name": "phone",
+     "at": [
+      2,
+      3.5
+     ],
+     "size": 2,
+     "label": "Your Phone",
+     "color": "ink",
+     "id": "phone1",
+     "cue": "your texts"
+    },
+    {
+     "t": "path",
+     "d": [
+      "M20 50 Q40 20 60 50 Q80 80 100 50"
+     ],
+     "at": [
+      6,
+      3.5
+     ],
+     "size": 3,
+     "label": "Radio Wave",
+     "color": "blue",
+     "id": "wave1",
+     "cue": "through the air"
+    },
+    {
+     "t": "box",
+     "at": [
+      10,
+      3.5
+     ],
+     "w": 2,
+     "h": 1,
+     "label": "Text",
+     "color": "green",
+     "cue": "texts"
+    }
+   ],
+   "pause": 0,
+   "beat": 1
+  },
+  {
+   "say": "Wi-Fi isn't magic—it's a radio using Radio Waves.",
+   "clear": true,
+   "draw": [
+    {
+     "t": "text",
+     "text": "Wi-Fi is Radio",
+     "at": [
+      6,
+      0.9
+     ],
+     "size": "xl",
+     "color": "blue",
+     "underline": true,
+     "cue": "Wi-Fi"
+    },
+    {
+     "t": "icon",
+     "name": "network",
+     "at": [
+      3,
+      3.5
+     ],
+     "size": 2.5,
+     "label": "Wi-Fi Radio",
+     "color": "orange",
+     "id": "wifiRadio",
+     "cue": "radio"
+    },
+    {
+     "t": "path",
+     "d": [
+      "M20 50 Q40 20 60 50 Q80 80 100 50"
+     ],
+     "at": [
+      6,
+      3.5
+     ],
+     "size": 3,
+     "label": "Radio Waves",
+     "color": "blue",
+     "id": "radioWaves",
+     "cue": "Radio Waves"
+    },
+    {
+     "t": "highlight",
+     "target": "radioWaves",
+     "color": "orange",
+     "pulse": true
+    }
+   ],
+   "pause": 0,
+   "beat": 2
+  },
+  {
+   "say": "It uses two Frequency Bands: 2.4 and 5 Gigahertz.",
+   "clear": true,
+   "draw": [
+    {
+     "t": "text",
+     "text": "Frequency Bands",
+     "at": [
+      6,
+      0.9
+     ],
+     "size": "xl",
+     "color": "blue",
+     "underline": true,
+     "cue": "Frequency Bands"
+    },
+    {
+     "t": "graph",
+     "at": [
+      4,
+      3.5
+     ],
+     "w": 4,
+     "h": 2.5,
+     "curve": "sine",
+     "xlabel": "time",
+     "ylabel": "amplitude",
+     "color": "blue",
+     "id": "wave24",
+     "cue": "2.4"
+    },
+    {
+     "t": "text",
+     "text": "2.4 GHz",
+     "at": [
+      4,
+      1
+     ],
+     "size": "m",
+     "color": "blue",
+     "align": "center",
+     "cue": "2.4"
+    },
+    {
+     "t": "graph",
+     "at": [
+      8,
+      3.5
+     ],
+     "w": 4,
+     "h": 2.5,
+     "curve": "sine",
+     "xlabel": "time",
+     "ylabel": "amplitude",
+     "color": "red",
+     "id": "wave5",
+     "cue": "5 Gigahertz"
+    },
+    {
+     "t": "text",
+     "text": "5 GHz",
+     "at": [
+      8,
+      1
+     ],
+     "size": "m",
+     "color": "red",
+     "align": "center",
+     "cue": "5 Gigahertz"
+    }
+   ],
+   "pause": 0,
+   "beat": 3
+  },
+  {
+   "say": "Higher frequency means more data but shorter range.",
+   "clear": false,
+   "draw": [
+    {
+     "t": "highlight",
+     "target": "wave5",
+     "color": "orange",
+     "pulse": true,
+     "cue": "Higher frequency"
+    },
+    {
+     "t": "text",
+     "text": "more data",
+     "at": [
+      8,
+      0.5
+     ],
+     "size": "m",
+     "color": "green",
+     "align": "center",
+     "cue": "more data"
+    },
+    {
+     "t": "text",
+     "text": "shorter range",
+     "at": [
+      8,
+      5.5
+     ],
+     "size": "m",
+     "color": "red",
+     "align": "center",
+     "cue": "shorter range"
+    }
+   ],
+   "pause": 0,
+   "beat": 3
+  },
+  {
+   "say": "Digital data rides waves by Modulation—changing the wave's shape.",
+   "clear": true,
+   "draw": [
+    {
+     "t": "text",
+     "text": "Modulation",
+     "at": [
+      6,
+      0.9
+     ],
+     "size": "xl",
+     "color": "blue",
+     "underline": true,
+     "cue": "Modulation"
+    },
+    {
+     "t": "box",
+     "at": [
+      2,
+      3.5
+     ],
+     "w": 3,
+     "h": 1.5,
+     "label": "Digital Bits",
+     "color": "ink",
+     "id": "bitsBox",
+     "cue": "Digital data"
+    },
+    {
+     "t": "circle",
+     "at": [
+      6,
+      3.5
+     ],
+     "r": 1.2,
+     "label": "Carrier Wave",
+     "color": "blue",
+     "id": "carrier",
+     "cue": "wave's shape"
+    },
+    {
+     "t": "arrow",
+     "from": [
+      3.5,
+      3.5
+     ],
+     "to": [
+      4.8,
+      3.5
+     ],
+     "label": "modulate",
+     "color": "orange",
+     "cue": "rides waves"
+    }
+   ],
+   "pause": 0,
+   "beat": 4
+  },
+  {
+   "say": "The modulated wave now carries your bits.",
+   "clear": false,
+   "draw": [
+    {
+     "t": "arrow",
+     "from": [
+      7.2,
+      3.2
+     ],
+     "to": [
+      8.5,
+      3.2
+     ],
+     "label": "modulated",
+     "color": "orange",
+     "cue": "modulated"
+    },
+    {
+     "t": "box",
+     "at": [
+      9.5,
+      3.5
+     ],
+     "w": 3,
+     "h": 1.5,
+     "label": "Modulated Wave",
+     "color": "green",
+     "id": "modWave",
+     "cue": "carries your bits"
+    }
+   ],
+   "pause": 0,
+   "beat": 4
+  },
+  {
+   "say": "Wi-Fi uses QAM, mixing amplitude and phase for more bits per symbol.",
+   "clear": false,
+   "draw": [
+    {
+     "t": "highlight",
+     "target": "modWave",
+     "color": "orange",
+     "pulse": true,
+     "cue": "QAM"
+    },
+    {
+     "t": "icon",
+     "name": "chip",
+     "at": [
+      6,
+      3.5
+     ],
+     "size": 2,
+     "label": "QAM",
+     "color": "purple",
+     "id": "qamIcon",
+     "cue": "QAM"
+    },
+    {
+     "t": "arrow",
+     "from": [
+      8.5,
+      3.5
+     ],
+     "to": [
+      5,
+      3.5
+     ],
+     "label": "uses",
+     "color": "orange",
+     "curve": -0.3,
+     "cue": "uses"
+    }
+   ],
+   "pause": 0,
+   "beat": 4
+  },
+  {
+   "say": "Data Packets wrap bits with addresses and error checks.",
+   "clear": true,
+   "draw": [
+    {
+     "t": "text",
+     "text": "Data Packets",
+     "at": [
+      6,
+      0.9
+     ],
+     "size": "xl",
+     "color": "blue",
+     "underline": true,
+     "cue": "Data Packets"
+    },
+    {
+     "t": "box",
+     "at": [
+      2,
+      3.5
+     ],
+     "w": 2.5,
+     "h": 1.2,
+     "label": "Header",
+     "color": "ink",
+     "id": "header",
+     "cue": "addresses"
+    },
+    {
+     "t": "box",
+     "at": [
+      5,
+      3.5
+     ],
+     "w": 3,
+     "h": 1.2,
+     "label": "Payload",
+     "color": "blue",
+     "id": "payload",
+     "cue": "bits"
+    },
+    {
+     "t": "box",
+     "at": [
+      8.5,
+      3.5
+     ],
+     "w": 2.5,
+     "h": 1.2,
+     "label": "Checksum",
+     "color": "green",
+     "id": "checksum",
+     "cue": "error checks"
+    }
+   ],
+   "pause": 0,
+   "beat": 5
+  },
+  {
+   "say": "CSMA/CA makes devices listen before they talk to avoid collisions.",
+   "clear": true,
+   "draw": [
+    {
+     "t": "text",
+     "text": "CSMA/CA",
+     "at": [
+      6,
+      0.9
+     ],
+     "size": "xl",
+     "color": "blue",
+     "underline": true,
+     "cue": "CSMA/CA"
+    },
+    {
+     "t": "icon",
+     "name": "phone",
+     "at": [
+      2,
+      3.5
+     ],
+     "size": 1.8,
+     "label": "Phone",
+     "color": "ink",
+     "id": "dev1",
+     "cue": "devices"
+    },
+    {
+     "t": "icon",
+     "name": "computer",
+     "at": [
+      10,
+      3.5
+     ],
+     "size": 1.8,
+     "label": "Laptop",
+     "color": "ink",
+     "id": "dev2",
+     "cue": "devices"
+    },
+    {
+     "t": "icon",
+     "name": "magnifier",
+     "at": [
+      6,
+      2
+     ],
+     "size": 1.5,
+     "label": "Listen",
+     "color": "blue",
+     "id": "listenIcon",
+     "cue": "listen"
+    }
+   ],
+   "pause": 0,
+   "beat": 6
+  },
+  {
+   "say": "If busy, they wait a random backoff time then try again.",
+   "clear": false,
+   "draw": [
+    {
+     "t": "box",
+     "at": [
+      6,
+      5
+     ],
+     "w": 3,
+     "h": 1,
+     "label": "Backoff",
+     "color": "orange",
+     "id": "backoff",
+     "cue": "backoff"
+    },
+    {
+     "t": "arrow",
+     "from": [
+      6,
+      2.75
+     ],
+     "to": [
+      6,
+      4.5
+     ],
+     "label": "if busy",
+     "color": "red",
+     "cue": "if busy"
+    },
+    {
+     "t": "box",
+     "at": [
+      6,
+      2
+     ],
+     "w": 3,
+     "h": 1,
+     "label": "Transmit",
+     "color": "green",
+     "id": "transmit",
+     "cue": "try again"
+    },
+    {
+     "t": "arrow",
+     "from": [
+      6,
+      4
+     ],
+     "to": [
+      6,
+      2.5
+     ],
+     "label": "after wait",
+     "color": "green",
+     "cue": "after wait"
+    }
+   ],
+   "pause": 0,
+   "beat": 6
+  },
+  {
+   "say": "A Wireless Router bridges your devices to the wired Internet.",
+   "clear": true,
+   "draw": [
+    {
+     "t": "text",
+     "text": "Wireless Router",
+     "at": [
+      6,
+      0.9
+     ],
+     "size": "xl",
+     "color": "blue",
+     "underline": true,
+     "cue": "Wireless Router"
+    },
+    {
+     "t": "icon",
+     "name": "network",
+     "at": [
+      6,
+      3.5
+     ],
+     "size": 2.5,
+     "label": "Router",
+     "color": "orange",
+     "id": "router",
+     "cue": "Router"
+    },
+    {
+     "t": "icon",
+     "name": "phone",
+     "at": [
+      2,
+      2
+     ],
+     "size": 1.5,
+     "label": "Phone",
+     "color": "ink",
+     "id": "phone2",
+     "cue": "devices"
+    },
+    {
+     "t": "icon",
+     "name": "computer",
+     "at": [
+      2,
+      5
+     ],
+     "size": 1.5,
+     "label": "Laptop",
+     "color": "ink",
+     "id": "laptop2",
+     "cue": "devices"
+    }
+   ],
+   "pause": 0,
+   "beat": 7
+  },
+  {
+   "say": "Devices connect wirelessly; the router links to the internet.",
+   "clear": false,
+   "draw": [
+    {
+     "t": "icon",
+     "name": "house",
+     "at": [
+      10,
+      3.5
+     ],
+     "size": 2,
+     "label": "Internet",
+     "color": "green",
+     "id": "internet",
+     "cue": "Internet"
+    },
+    {
+     "t": "arrow",
+     "from": [
+      3,
+      2
+     ],
+     "to": [
+      4.5,
+      3.5
+     ],
+     "label": "Wi-Fi",
+     "color": "blue",
+     "curve": 0.2,
+     "cue": "wirelessly"
+    },
+    {
+     "t": "arrow",
+     "from": [
+      3,
+      5
+     ],
+     "to": [
+      4.5,
+      3.5
+     ],
+     "label": "Wi-Fi",
+     "color": "blue",
+     "curve": -0.2,
+     "cue": "wirelessly"
+    },
+    {
+     "t": "arrow",
+     "from": [
+      7.5,
+      3.5
+     ],
+     "to": [
+      9,
+      3.5
+     ],
+     "label": "Wired",
+     "color": "ink",
+     "cue": "wired"
+    }
+   ],
+   "pause": 0,
+   "beat": 7
+  },
+  {
+   "say": "Encryption like WPA3 scrambles data so only your router reads it.",
+   "clear": true,
+   "draw": [
+    {
+     "t": "text",
+     "text": "Encryption",
+     "at": [
+      6,
+      0.9
+     ],
+     "size": "xl",
+     "color": "blue",
+     "underline": true,
+     "cue": "Encryption"
+    },
+    {
+     "t": "box",
+     "at": [
+      3,
+      3.5
+     ],
+     "w": 3,
+     "h": 1.5,
+     "label": "Data Packet",
+     "color": "blue",
+     "id": "packet",
+     "cue": "data"
+    },
+    {
+     "t": "icon",
+     "name": "lock",
+     "at": [
+      6,
+      3.5
+     ],
+     "size": 1.5,
+     "label": "WPA3",
+     "color": "purple",
+     "id": "lock",
+     "cue": "WPA3"
+    },
+    {
+     "t": "arrow",
+     "from": [
+      4.5,
+      3.5
+     ],
+     "to": [
+      5.2,
+      3.5
+     ],
+     "label": "encrypt",
+     "color": "orange",
+     "cue": "scrambles"
+    }
+   ],
+   "pause": 0,
+   "beat": 8
+  },
+  {
+   "say": "The encrypted packet travels safely through the air.",
+   "clear": false,
+   "draw": [
+    {
+     "t": "box",
+     "at": [
+      9,
+      3.5
+     ],
+     "w": 3,
+     "h": 1.5,
+     "label": "Encrypted",
+     "color": "red",
+     "id": "encrypted",
+     "cue": "Encrypted"
+    },
+    {
+     "t": "arrow",
+     "from": [
+      6.8,
+      3.5
+     ],
+     "to": [
+      7.5,
+      3.5
+     ],
+     "label": "→",
+     "color": "orange",
+     "cue": "travels"
+    },
+    {
+     "t": "highlight",
+     "target": "router",
+     "color": "green",
+     "pulse": true,
+     "cue": "only your router"
+    }
+   ],
+   "pause": 0,
+   "beat": 8
+  },
+  {
+   "say": "Radio Waves, Frequency Bands, Modulation, Data Packets, CSMA/CA, Wireless Router, Encryption—wireless internet!",
+   "clear": true,
+   "draw": [
+    {
+     "t": "text",
+     "text": "Recap: How Wi-Fi Works",
+     "at": [
+      6,
+      0.9
+     ],
+     "size": "xl",
+     "color": "blue",
+     "underline": true,
+     "cue": "Recap"
+    },
+    {
+     "t": "box",
+     "at": [
+      1.5,
+      2.5
+     ],
+     "w": 2.5,
+     "h": 1,
+     "label": "Radio Waves",
+     "color": "blue",
+     "id": "recap1"
+    },
+    {
+     "t": "box",
+     "at": [
+      1.5,
+      3.8
+     ],
+     "w": 2.5,
+     "h": 1,
+     "label": "Frequency Bands",
+     "color": "blue",
+     "id": "recap2"
+    },
+    {
+     "t": "box",
+     "at": [
+      1.5,
+      5.1
+     ],
+     "w": 2.5,
+     "h": 1,
+     "label": "Modulation",
+     "color": "blue",
+     "id": "recap3"
+    },
+    {
+     "t": "box",
+     "at": [
+      6,
+      2.5
+     ],
+     "w": 2.5,
+     "h": 1,
+     "label": "Data Packets",
+     "color": "green",
+     "id": "recap4"
+    },
+    {
+     "t": "box",
+     "at": [
+      6,
+      3.8
+     ],
+     "w": 2.5,
+     "h": 1,
+     "label": "CSMA/CA",
+     "color": "green",
+     "id": "recap5"
+    },
+    {
+     "t": "box",
+     "at": [
+      6,
+      5.1
+     ],
+     "w": 2.5,
+     "h": 1,
+     "label": "Wireless Router",
+     "color": "orange",
+     "id": "recap6"
+    },
+    {
+     "t": "box",
+     "at": [
+      10.5,
+      3.8
+     ],
+     "w": 2.5,
+     "h": 1,
+     "label": "Encryption",
+     "color": "purple",
+     "id": "recap7"
+    },
+    {
+     "t": "arrow",
+     "from": [
+      2.75,
+      3
+     ],
+     "to": [
+      2.75,
+      3.8
+     ],
+     "color": "ink"
+    },
+    {
+     "t": "arrow",
+     "from": [
+      2.75,
+      4.3
+     ],
+     "to": [
+      2.75,
+      5.1
+     ],
+     "color": "ink"
+    },
+    {
+     "t": "arrow",
+     "from": [
+      4,
+      4.3
+     ],
+     "to": [
+      4.75,
+      3.8
+     ],
+     "color": "ink"
+    },
+    {
+     "t": "arrow",
+     "from": [
+      7.25,
+      3
+     ],
+     "to": [
+      7.25,
+      3.8
+     ],
+     "color": "ink"
+    },
+    {
+     "t": "arrow",
+     "from": [
+      7.25,
+      4.3
+     ],
+     "to": [
+      7.25,
+      5.1
+     ],
+     "color": "ink"
+    },
+    {
+     "t": "arrow",
+     "from": [
+      8.5,
+      4.3
+     ],
+     "to": [
+      9.25,
+      3.8
+     ],
+     "color": "ink"
+    }
+   ],
+   "pause": 0,
+   "beat": 9
+  }
+ ]
+}
